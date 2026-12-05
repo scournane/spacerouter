@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CheckCircle, HelpCircle, MessageChatSquare, Send01, XClose, XCircle } from '@untitledui/icons'
 import { EARTH_ONE_WAY_MS } from '@/lib/earth'
 import { cn } from '@/lib/utils'
+import { frameToBox, onScreen } from '@/lib/videoMap'
 import type { FeedItem } from '@/types'
 
 const hhmmss = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
@@ -24,15 +25,22 @@ function Typed({ text, live }: { text: string; live: boolean }) {
   )
 }
 
-// The photo sent to Earth, mirrored like the live camera, with a ring where the AI looked.
+// The photo sent to Earth, mirrored and cropped to 16:9 like the live camera, with a ring where the AI looked.
 function Shot({ src, point, tone }: { src: string; point?: [number, number] | null; tone: FeedItem['tone'] }) {
+  const [size, setSize] = useState<[number, number]>([16, 9])
+  const ring = point ? frameToBox(point, size[0], size[1], 16, 9) : null
   return (
     <div className="relative mt-2 overflow-hidden rounded-(--radius)">
-      <img src={src} alt="" className="aspect-video w-full -scale-x-100 object-cover" />
-      {point && (
+      <img
+        src={src}
+        alt=""
+        className="aspect-video w-full -scale-x-100 object-cover"
+        onLoad={e => setSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])}
+      />
+      {ring && onScreen(ring) && (
         <span
           className={cn('absolute size-14 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px]', RING_COLOR[tone])}
-          style={{ left: `${(1 - point[0]) * 100}%`, top: `${point[1] * 100}%` }}
+          style={{ left: `${ring[0] * 100}%`, top: `${ring[1] * 100}%` }}
         />
       )}
     </div>

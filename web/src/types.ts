@@ -17,6 +17,8 @@ export type Protocol = {
   done: { say: string; after_care: string[] }
   get_help: string
   cant_tell: string
+  // Words drawn over the camera. timer_step: the step whose pass starts the tourniquet timer.
+  overlay: { timer_step: string; timer: string; applied_at: string }
 }
 
 export type Answer = 'yes' | 'no' | 'cant_tell'
@@ -59,7 +61,8 @@ export type Phase = 'start' | 'intake' | 'running' | 'help' | 'stopped' | 'done'
 
 export type VerdictKind = 'idle' | 'checking' | 'pass' | 'fix' | 'unsure' | 'help' | 'done'
 
-export type Verdict = { kind: VerdictKind; title?: string; reason?: string }
+// point: where the AI looked for this verdict, as fractions of the uploaded frame.
+export type Verdict = { kind: VerdictKind; title?: string; reason?: string; point?: [number, number] | null }
 
 export type RunCheck = { stepTitle: string; answer: Answer; reason: string; image: string | null; at: string }
 
