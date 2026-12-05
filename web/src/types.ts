@@ -1,5 +1,6 @@
 export type Step = {
   id: string
+  phase: 'assess' | 'treat'
   title: string
   say: string
   question: string
@@ -10,6 +11,7 @@ export type Step = {
 export type Protocol = {
   title: string
   review_status: string
+  triage: { question: string; no: string }
   steps: Step[]
   done: { say: string; after_care: string[] }
   get_help: string
@@ -38,10 +40,12 @@ export type Health = {
   local_model?: string
 }
 
-export type Phase = 'idle' | 'running' | 'help' | 'done'
+export type Phase = 'intro' | 'triage' | 'running' | 'help' | 'stopped' | 'done'
 
 export type VerdictKind = 'idle' | 'checking' | 'pass' | 'fix' | 'unsure' | 'help' | 'done'
 
 export type Verdict = { kind: VerdictKind; title?: string; reason?: string }
 
 export type RunCheck = { stepTitle: string; answer: Answer; reason: string; image: string | null; at: string }
+
+export type Packet = { label: string; tone: 'info' | 'pass' | 'fix' | 'unsure'; sentAt: number }
