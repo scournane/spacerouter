@@ -144,7 +144,7 @@ export default function App() {
   // while you're on another case are still posted to their own case, just not spoken.
   const active = useRef(activeId)
   const live = useRef(new Set([activeId]))
-  const tallies = useRef<Record<string, { strikes: Record<string, number>; fixes: number; overrides: number; busy: boolean; appliedAt: number | null }>>({})
+  const tallies = useRef<Record<string, { strikes: Record<string, number>; fixes: number; overrides: number; busy: boolean; appliedAt: number | null; woundArea?: number }>>({})
   const tally = (id: string) => (tallies.current[id] ??= { strikes: {}, fixes: 0, overrides: 0, busy: false, appliedAt: null })
   const feedId = useRef(0)
 
@@ -504,10 +504,18 @@ export default function App() {
     const wounds = sample && !P.custom ? findBlobs(sample.data, sample.w, sample.h, P.setup.colors.wound) : []
     const routeId = crypto.randomUUID()
     if (image) routeSent(routeId)
-    const r = image
+    const r0 = image
       ? await (pre?.result ?? postCheck(step.id, image, id, P.custom ? P.id : undefined))
       : { answer: 'cant_tell' as const, reason: 'Camera is not running. Allow the camera and reload.', ms: null, seen: '' }
-    if (image) routeReceived(routeId, r)
+    if (image) routeReceived(routeId, r0)
+    // The color tracker measures the red wound directly, so it settles placement: if most of the red
+    // seen at Assess is now hidden, the band is on the wound, whatever the model said.
+    // A looser red (darker, a little more orange) than the ring uses, so a shadowed wound still counts.
+    const loose = sample && !P.custom ? findBlobs(sample.data, sample.w, sample.h, { ...P.setup.colors.wound, hue: [345, 8], val: [0.4, 1] }) : []
+    const seenArea = loose.reduce((sum, b) => sum + b.area, 0)
+    const covered = !P.custom && step.id === 'place' && !!t.woundArea && !!sample && seenArea < 0.4 * t.woundArea
+    const r = covered ? { ...r0, answer: 'no' as const, reason: 'The band is covering the wound.' } : r0
+    if (!P.custom && step.phase === 'assess' && r.answer === 'yes' && seenArea > 0) t.woundArea = seenArea
     if (!live.current.has(id)) return
     // A pass keeps the button locked until the next step is up, so the same step can't be checked twice.
     if (r.answer !== 'yes') {
@@ -516,9 +524,10 @@ export default function App() {
     }
     patch(id, c => ({ checks: [...c.checks, { stepTitle: step.title, answer: r.answer, reason: r.reason, image, at: new Date().toISOString() }] }))
 
-    // On Assess the AI looks at the wound, so a red blob near its point is the better ring.
-    // Later steps look at the strap, so their ring stays where the AI put it.
-    const snapped = step.phase === 'assess' && r.point ? snapToBlob(r.point, wounds) : null
+    // The model's position is often off, so the ring goes on the red wound the tracker found
+    // (near the model's point, or the biggest red patch), and only falls back to the model's box.
+    const biggest = wounds[0] ? ([(wounds[0].x0 + wounds[0].x1) / 2, (wounds[0].y0 + wounds[0].y1) / 2] as [number, number]) : null
+    const snapped = P.custom ? null : ((r.point && snapToBlob(r.point, wounds, 0.35)) || (biggest && snapToBlob(biggest, wounds)) || null)
     const spot: Spot = snapped ?? { point: r.point, box: r.box }
     const tone: Tone = r.answer === 'yes' ? 'pass' : r.answer === 'no' ? 'fix' : 'unsure'
     uplink(id, {
