@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera01 } from '@untitledui/icons'
 import { ChatButton, Feed } from '@/components/Feed'
+import { Overlay } from '@/components/Overlay'
 import {
   ActionCard,
   BigButton,
@@ -40,10 +41,11 @@ export default function App() {
   const [shownRows, setShownRows] = useState(0)
   const [, setTick] = useState(0)
   const [asking, setAsking] = useState(false)
+  const [appliedAt, setAppliedAt] = useState<number | null>(null)
 
   // Per-run bookkeeping. Reset swaps in a new object, so a check that was in flight
   // when Reset was pressed sees a different run and drops its result.
-  const run = useRef({ id: crypto.randomUUID(), strikes: {} as Record<string, number>, fixes: 0, busy: false })
+  const run = useRef({ id: crypto.randomUUID(), strikes: {} as Record<string, number>, fixes: 0, busy: false, appliedAt: null as number | null })
   const feedId = useRef(0)
 
   const camera = useCamera()
@@ -236,7 +238,12 @@ export default function App() {
     )
 
     if (r.answer === 'yes') {
-      setVerdict({ kind: 'pass', title: 'Pass', reason: `${r.reason || step.pass}${secs ? ` · AI ${secs}` : ''}` })
+      // The tourniquet timer starts the moment its check passes.
+      if (step.id === protocol.overlay.timer_step) {
+        myRun.appliedAt = Date.now()
+        setAppliedAt(myRun.appliedAt)
+      }
+      setVerdict({ kind: 'pass', title: 'Pass', reason: `${r.reason || step.pass}${secs ? ` · AI ${secs}` : ''}`, point: r.point })
       await say(step.pass)
       if (run.current !== myRun) return
       myRun.busy = false
@@ -253,26 +260,26 @@ export default function App() {
       myRun.strikes[step.id] = (myRun.strikes[step.id] ?? 0) + 1
       if (myRun.strikes[step.id] >= MAX_STRIKES) {
         setPhase('help')
-        setVerdict({ kind: 'help', title: 'Get help', reason: r.reason })
+        setVerdict({ kind: 'help', title: 'Get help', reason: r.reason, point: r.point })
         post('earth', `ALERT\nTwo failed checks on "${step.title}". Crew told to stop and get help.`, 'fix')
         say(protocol.get_help)
       } else {
-        setVerdict({ kind: 'fix', title: 'Fix', reason: `${r.reason}${secs ? ` · AI ${secs}` : ''}` })
+        setVerdict({ kind: 'fix', title: 'Fix', reason: `${r.reason}${secs ? ` · AI ${secs}` : ''}`, point: r.point })
         say(step.fix)
       }
       return
     }
 
-    setVerdict({ kind: 'unsure', title: "Can't tell", reason: r.reason })
+    setVerdict({ kind: 'unsure', title: "Can't tell", reason: r.reason, point: r.point })
     say(protocol.cant_tell)
   }
 
   function finish() {
     if (!protocol) return
-    const at = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    const at = new Date(run.current.appliedAt ?? Date.now()).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
     const n = protocol.steps.length
     const fixes = run.current.fixes
-    const line = `Tourniquet on at ${at}. ${n} of ${n} checks passed, ${fixes} correction${fixes === 1 ? '' : 's'}.`
+    const line = `${protocol.overlay.applied_at} ${at}. ${n} of ${n} checks passed, ${fixes} correction${fixes === 1 ? '' : 's'}.`
     post('earth', `HAND-OFF REPORT\n${line}\nRequesting Earth's plan for next care.`, 'pass')
     setPhase('done')
     setSummary(line)
@@ -281,7 +288,7 @@ export default function App() {
 
   function onReset() {
     stopSpeech()
-    run.current = { id: crypto.randomUUID(), strikes: {}, fixes: 0, busy: false }
+    run.current = { id: crypto.randomUUID(), strikes: {}, fixes: 0, busy: false, appliedAt: null }
     setPhase('start')
     setIntakeIndex(0)
     setAnswers([])
@@ -296,6 +303,7 @@ export default function App() {
     setVerdict({ kind: 'idle' })
     setCaption('')
     setAsking(false)
+    setAppliedAt(null)
   }
 
   const step = protocol?.steps[index]
@@ -326,7 +334,9 @@ export default function App() {
         <main className="relative min-h-0 min-w-0 flex-1 overflow-clip bg-black">
           <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
 
-          <VerdictBanner verdict={verdict} right={feedOpen ? 'right-[444px]' : 'right-[104px]'} />
+          {protocol && <Overlay video={camera.videoRef} verdict={verdict} appliedAt={appliedAt} timerLabel={protocol.overlay.timer} />}
+
+          <VerdictBanner verdict={verdict} right={feedOpen ? 'right-[444px]' : 'right-[104px]'} top={appliedAt !== null ? 'top-20' : 'top-6'} />
 
           {phase === 'running' && (
             <ActionCard label={stepLabel} text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'}>
@@ -338,7 +348,15 @@ export default function App() {
 
           {(phase === 'help' || phase === 'stopped') && <ActionCard label="Stop" text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'} />}
 
-          {phase === 'done' && <Handoff summary={summary} uplinks={feed.filter(i => i.kind === 'earth')} checks={checks} />}
+          {phase === 'done' && (
+            <Handoff
+              summary={summary}
+              uplinks={feed.filter(i => i.kind === 'earth')}
+              checks={checks}
+              appliedAt={appliedAt}
+              timerLabel={protocol?.overlay.timer ?? ''}
+            />
+          )}
 
           {!['start', 'intake'].includes(phase) && (
             <>

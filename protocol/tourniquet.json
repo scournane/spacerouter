@@ -108,5 +108,10 @@
     ]
   },
   "get_help": "Stop. Two checks failed on this step. Get help from someone trained before continuing.",
-  "cant_tell": "I can't see clearly. Show the whole arm, glove included, and check again."
+  "cant_tell": "I can't see clearly. Show the whole arm, glove included, and check again.",
+  "overlay": {
+    "timer_step": "tighten",
+    "timer": "Tourniquet on",
+    "applied_at": "Tourniquet on at"
+  }
 }
