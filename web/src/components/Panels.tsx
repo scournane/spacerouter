@@ -213,7 +213,7 @@ export function BigButton({ className, ...props }: React.ComponentProps<'button'
     <button
       type="button"
       className={cn(
-        'label flex h-16 shrink-0 items-center gap-3 rounded-(--radius) border-2 border-foreground px-8 text-xl font-bold hover:bg-foreground/10 disabled:border-faint disabled:text-faint',
+        'label flex h-16 shrink-0 items-center gap-3 rounded-(--radius) border-2 border-foreground px-8 text-xl font-bold transition-[background-color,scale] duration-150 ease-(--ease-out-strong) hover:bg-foreground/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground active:scale-[0.97] disabled:border-faint disabled:text-faint disabled:active:scale-100 motion-reduce:transition-none',
         className,
       )}
       {...props}

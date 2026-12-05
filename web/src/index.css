@@ -65,6 +65,9 @@
   --fix: #e5484d;
   --unsure: #d29922;
   --radius: 4px;
+  /* Strong ease-out for things that enter or answer a press (Emil Kowalski's curve). */
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  color-scheme: dark;
 }
 
 @layer base {
@@ -78,6 +81,32 @@
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
+  }
+  /* Browser surfaces carry the design too: selection, scrollbars, taps. */
+  ::selection {
+    background: var(--foreground);
+    color: var(--background);
+  }
+  html {
+    scrollbar-color: var(--border) transparent;
+    scrollbar-width: thin;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button {
+    touch-action: manipulation;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
   }
 }
 
