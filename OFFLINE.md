@@ -1,6 +1,6 @@
 # Offline (Mars) mode
 
-Owner: Person 2. Branch: `offline-router` (main stays cloud-only until the team agrees to merge).
+Owner: Person 2 (Samson). Branch: `samson/offline-mode` (main stays cloud-only until the team agrees to merge).
 
 When the cloud can't be reached, every **Check my work** goes to a vision model running on the
 laptop through [Ollama](https://ollama.com). It gets the same prompt and the same yes/no question
