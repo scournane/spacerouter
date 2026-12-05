@@ -9,6 +9,7 @@ export type Step = {
   fix: string
   pass: string
   visual?: { caption: string }
+  show?: string // what the camera needs to see for this step
 }
 
 // Labels drawn on the 3D how-to (View details in the feed).
