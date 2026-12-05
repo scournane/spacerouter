@@ -17,7 +17,7 @@ export function buildSystemPrompt(protocol) {
     'You get one still camera frame and one yes/no question. Answer ONLY that question.',
     'Do not give medical advice or instructions.',
     'First describe what is really in the frame, then judge.',
-    'A sleeve or sweater is not the strap. Flushed skin or lips are not the wound. It is the wound only if you can see a clearly red band, strip or marking on the arm.',
+    'A sweater sleeve is not the band, but white paper or a paper towel on the arm is. Flushed skin or lips are not the wound. It is the wound only if you can see a clearly red band, strip or marking on the arm.',
     'If something the question needs is not clearly visible, the answer is "no" or "cant_tell", never "yes".',
     'Judge sides ALONG THE ARM (toward the hand vs away from the hand), never by image left/right/up/down.',
     'The image may be mirrored; that does not change which side the hand is on.',
