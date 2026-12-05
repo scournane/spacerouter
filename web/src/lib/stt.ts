@@ -26,6 +26,7 @@ type Res = { isFinal: boolean; 0: Alt }
 type ResultEvent = Event & { resultIndex: number; results: { length: number; [i: number]: Res } }
 type RecError = Event & { error: string }
 type Rec = {
+  onspeechend?: (() => void) | null
   lang: string
   continuous: boolean
   interimResults: boolean
@@ -80,8 +81,28 @@ async function deviceReady(): Promise<boolean> {
   return false
 }
 
+// Booth override: add ?stt=cloud, ?stt=device or ?stt=model to the URL to force an engine.
+const forced = new URLSearchParams(location.search).get('stt') as Engine | null
+
+// If Chrome keeps hearing speech (a second or more) but returning no words, it isn't working on
+// this machine: switch to Moonshine instead of leaving the crew talking to nothing.
+let chromeMisses = 0
+const MAX_MISSES = 3
+function noteSession(spokeMs: number, gotWords: boolean) {
+  if (gotWords) chromeMisses = 0
+  else if (spokeMs > 1000) chromeMisses++
+  if (chromeMisses === MAX_MISSES) console.warn('[speech] Chrome heard speech but returned no words, switching to Moonshine.')
+}
+
 async function pickEngine(avoid?: Engine): Promise<Engine> {
-  if (!Recognizer) return 'model'
+  const engine = await choose(avoid)
+  console.info(`[speech] engine: ${engine}`)
+  return engine
+}
+
+async function choose(avoid?: Engine): Promise<Engine> {
+  if (forced === 'cloud' || forced === 'device' || forced === 'model') return Recognizer || forced === 'model' ? forced : 'model'
+  if (!Recognizer || chromeMisses >= MAX_MISSES) return 'model'
   const local = preferLocal || !navigator.onLine || Date.now() < cloudDownUntil || avoid === 'cloud'
   if (local && avoid !== 'device' && (await deviceReady())) return 'device'
   if (!local) return 'cloud'
@@ -143,6 +164,13 @@ function dictateWithChrome(engine: 'cloud' | 'device', ev: DictationEvents, extr
   let interim = ''
   let error: string | undefined
   let retry = false
+  let speechAt = 0
+  let spokeMs = 0
+  r.onspeechstart = () => (speechAt = performance.now())
+  const speechEnd = () => {
+    if (speechAt) spokeMs += performance.now() - speechAt
+    speechAt = 0
+  }
   r.onresult = e => {
     finals = ''
     interim = ''
@@ -153,6 +181,7 @@ function dictateWithChrome(engine: 'cloud' | 'device', ev: DictationEvents, extr
     }
     ev.onText(joinText(finals, interim))
   }
+  r.onspeechend = speechEnd
   r.onerror = e => {
     if (e.error === 'aborted' || e.error === 'no-speech') return
     if (e.error === 'network' && engine === 'cloud') cloudDownUntil = Date.now() + 120_000
@@ -167,7 +196,10 @@ function dictateWithChrome(engine: 'cloud' | 'device', ev: DictationEvents, extr
       handle.cancel = again.cancel
       return
     }
-    ev.onDone(joinText(finals, interim), error)
+    speechEnd()
+    const text = joinText(finals, interim)
+    noteSession(spokeMs, !!text)
+    ev.onDone(text, error ?? (!text && spokeMs > 1000 ? "Heard you but couldn't make out the words. Try again a little closer to the mic." : undefined))
   }
   const handle: Dictation = {
     engine,
@@ -248,12 +280,24 @@ function listenWithChrome(engine: 'cloud' | 'device', ev: ListenEvents, onFail: 
     if (stopped || running || ev.busy()) return
     const r = make(engine, true, extras)
     rec = r
-    r.onspeechstart = () => rec === r && ev.onState('hearing')
+    let speechAt = 0
+    let spokeMs = 0
+    let gotWords = false
+    r.onspeechstart = () => {
+      if (rec !== r) return
+      speechAt = performance.now()
+      ev.onState('hearing')
+    }
+    r.onspeechend = () => {
+      if (speechAt) spokeMs += performance.now() - speechAt
+      speechAt = 0
+    }
     r.onresult = e => {
       if (rec !== r) return // an old session
       let partial = ''
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const t = tidy(e.results[i][0].transcript)
+        if (t) gotWords = true
         if (!e.results[i].isFinal) partial = joinText(partial, t)
         else if (t) pending = joinText(pending, t)
       }
@@ -290,6 +334,15 @@ function listenWithChrome(engine: 'cloud' | 'device', ev: ListenEvents, onFail: 
       flush()
       ev.onPartial('')
       if (stopped) return
+      if (!pausedByUs) {
+        if (speechAt) spokeMs += performance.now() - speechAt
+        noteSession(spokeMs, gotWords)
+        if (chromeMisses >= MAX_MISSES) {
+          stop()
+          onFail(engine)
+          return
+        }
+      }
       // Chrome ends a session on its own after a while or after silence; start a new one.
       // If it keeps dying the moment it starts, this engine isn't working: try the next one.
       if (!pausedByUs && Date.now() - startedAt < 1000) quickEnds++
