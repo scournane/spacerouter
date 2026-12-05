@@ -29,6 +29,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-faint: var(--faint);
+  --color-surface: var(--surface);
   --color-pass: var(--pass);
   --color-fix: var(--fix);
   --color-unsure: var(--unsure);
@@ -55,6 +56,8 @@
   --muted: #0b0b0d;
   --muted-foreground: #9a9aa3;
   --faint: #545457;
+  /* Coach messages in the Earth chat sit on this near-black, so they read apart from crew and uplinks. */
+  --surface: #131317;
   --accent: #111114;
   --accent-foreground: #f0f0fa;
   --destructive: #e5484d;
@@ -113,6 +116,16 @@
 @layer components {
   .label {
     @apply text-sm font-medium tracking-[0.1em] uppercase;
+  }
+}
+
+/* One thin line running out along the uplink bar while a message is on its way to Earth. */
+@keyframes uplink-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
   }
 }
 

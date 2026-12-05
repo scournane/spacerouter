@@ -42,7 +42,14 @@ build, so it works with no connection.
 **It's our product, in a mission-control style.** No SpaceX name, logo, wordmark or photography
 anywhere in the app. The header says Flight Surgeon.
 
-**Motion:** no shadows, gradients, glows or pulsing. GET HELP is a solid red fill.
+**Earth chat exceptions.** In the Link to Earth panel, coach messages sit on the near-black
+`--surface` (`#131317`) so they read apart from crew messages (Star White outline, right) and
+uplinks (outline with a left rule in the verdict color). Chat type: titles 18px, body 17px, labels
+and metadata 14px.
+
+**Motion:** no shadows, gradients, glows or pulsing. GET HELP is a solid red fill. The one moving
+element is the thin line that runs along the "Sending to Earth" bar while a message is in transit
+(off with reduced motion).
 
 **Icons:** Untitled UI (`@untitledui/icons`) only, at 1.5-2px stroke in Star White or the status color.
 
