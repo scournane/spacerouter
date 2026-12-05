@@ -89,19 +89,74 @@ export function ChatButton({ count, onClick }: { count: number; onClick: () => v
   )
 }
 
+// Type to the coach from the bottom of the feed. Empty sends are ignored; the button only
+// disables while an answer is on its way.
+function Composer({ onSend, sending }: { onSend: (text: string) => void; sending: boolean }) {
+  const [text, setText] = useState('')
+  function submit(e: React.FormEvent) {
+    e.preventDefault()
+    const q = text.trim()
+    if (!q || sending) return
+    onSend(q)
+    setText('')
+  }
+  return (
+    <form onSubmit={submit} className="flex gap-2 border-t p-3">
+      <label htmlFor="ask-coach" className="sr-only">
+        Ask the coach
+      </label>
+      <input
+        id="ask-coach"
+        name="question"
+        type="text"
+        autoComplete="off"
+        enterKeyHint="send"
+        maxLength={300}
+        value={text}
+        onChange={e => setText(e.target.value)}
+        placeholder="Ask the coach…"
+        className="h-11 min-w-0 flex-1 rounded-(--radius) border border-input bg-transparent px-3 text-base text-foreground transition-[border-color] duration-150 placeholder:text-muted-foreground hover:border-muted-foreground focus-visible:border-foreground focus-visible:outline-none"
+      />
+      <button
+        type="submit"
+        disabled={sending}
+        aria-label={sending ? 'Waiting for the answer' : 'Send'}
+        className="flex size-11 shrink-0 items-center justify-center rounded-(--radius) border border-foreground transition-[scale,background-color] duration-150 ease-(--ease-out-strong) hover:bg-foreground/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground focus-visible:outline-solid active:scale-[0.95] disabled:border-faint disabled:text-faint motion-reduce:transition-none"
+      >
+        <Send01 size={20} />
+      </button>
+    </form>
+  )
+}
+
 // Slides in over the right side of the camera page.
-export function Feed({ items, open, onClose }: { items: FeedItem[]; open: boolean; onClose: () => void }) {
+export function Feed({
+  items,
+  open,
+  onClose,
+  onSend,
+  sending = false,
+}: {
+  items: FeedItem[]
+  open: boolean
+  onClose: () => void
+  onSend?: (text: string) => void
+  sending?: boolean
+}) {
   const [now, setNow] = useState(() => Date.now())
-  const end = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(t)
   }, [])
 
+  // Scroll only the message list, and only while the panel is open. (scrollIntoView also
+  // scrolled the camera area sideways to reach the hidden panel, cutting off the caption.)
   useEffect(() => {
-    end.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [items.length, open])
+    const el = list.current
+    if (open && el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+  }, [items.length, open, sending])
 
   const lastEarth = [...items].reverse().find(i => i.kind === 'earth')?.id
 
@@ -112,6 +167,7 @@ export function Feed({ items, open, onClose }: { items: FeedItem[]; open: boolea
         open ? 'translate-x-0' : 'pointer-events-none translate-x-full',
       )}
       aria-hidden={!open}
+      inert={!open}
     >
       <div className="flex items-center gap-2 border-b px-4 py-3">
         <span className="label">Link to Earth</span>
@@ -120,7 +176,7 @@ export function Feed({ items, open, onClose }: { items: FeedItem[]; open: boolea
           <XClose size={20} />
         </button>
       </div>
-      <div className="flex-1 space-y-3 overflow-y-auto p-4">
+      <div ref={list} className="flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
         {items.map(item =>
           item.kind === 'earth' ? (
             <Uplink key={item.id} item={item} now={now} live={item.id === lastEarth} />
@@ -139,8 +195,14 @@ export function Feed({ items, open, onClose }: { items: FeedItem[]; open: boolea
             </div>
           ),
         )}
-        <div ref={end} />
+        {sending && (
+          <div className="animate-in fade-in max-w-[85%] rounded-(--radius) border border-border px-3 py-2 text-sm text-muted-foreground duration-300" role="status">
+            <div className="label mb-0.5 text-[11px]">Flight Surgeon</div>
+            Thinking…
+          </div>
+        )}
       </div>
+      {onSend && <Composer onSend={onSend} sending={sending} />}
     </aside>
   )
 }

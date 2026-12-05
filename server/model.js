@@ -1,5 +1,5 @@
 // The only file that talks to the LLM provider. The API key never leaves the server.
-import { buildSystemPrompt, buildQuestionPrompt, parseAnswer } from './prompt.js';
+import { buildSystemPrompt, buildQuestionPrompt, parseAnswer, buildAskPrompt, cleanReply, OUT_OF_SCOPE } from './prompt.js';
 import * as offline from './offline.js';
 
 const BASE_URLS = {
@@ -90,5 +90,60 @@ export async function askStep(protocol, step, jpegB64) {
     console.error('[model:local]', err.message);
     const hint = err.cause?.code === 'ECONNREFUSED' ? 'Ollama is not running' : err.message;
     return fail(`On-device model failed: ${hint}`, { model: offline.local.model, mode: 'local', fell_back: fellBack });
+  }
+}
+
+// A typed question, answered from the protocol only. Routed like a check: cloud when it's
+// reachable, the laptop when it isn't (or when the cloud call fails). Never throws.
+async function callChat(target, system, question) {
+  const body = {
+    model: target.model,
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: question },
+    ],
+  };
+  if (target.provider === 'xai' || target.provider === 'local') body.temperature = 0;
+  if (/^gpt-oss/.test(target.model)) body.reasoning_effort = 'low';
+  const res = await fetch(`${target.baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${target.apiKey}` },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(target.timeoutMs),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`${res.status} ${JSON.stringify(data.error || data).slice(0, 300)}`);
+  return data.choices?.[0]?.message?.content ?? '';
+}
+
+export async function askQuestion(protocol, step, question) {
+  const t0 = Date.now();
+  const system = buildAskPrompt(protocol, step);
+  const p = cloudProblem();
+  const r = offline.route(p);
+  const reply = (raw, extra) => {
+    const answer = cleanReply(raw) || OUT_OF_SCOPE;
+    return { answer, grounded: answer !== OUT_OF_SCOPE, error: false, ms: Date.now() - t0, ...extra };
+  };
+  const fail = (answer, extra) => ({ answer, grounded: false, error: true, ms: Date.now() - t0, ...extra });
+  if (r === 'none') return fail(`The coach can't answer yet: ${p}`, { model: config.model, mode: 'cloud', fell_back: false });
+
+  let fellBack = false;
+  if (r === 'cloud') {
+    try {
+      return reply(await callChat(config, system, question), { model: config.model, mode: 'cloud', fell_back: false });
+    } catch (err) {
+      console.error('[ask]', err.message);
+      if (!offline.canFallBack()) return fail(`Couldn't reach the AI coach: ${err.message}`, { model: config.model, mode: 'cloud', fell_back: false });
+      fellBack = true;
+    }
+  }
+
+  try {
+    return reply(await callChat(offline.localChat, system, question), { model: offline.localChat.model, mode: 'local', fell_back: fellBack });
+  } catch (err) {
+    console.error('[ask:local]', err.message);
+    const hint = err.cause?.code === 'ECONNREFUSED' ? 'Ollama is not running' : err.message;
+    return fail(`The on-device coach couldn't answer: ${hint}`, { model: offline.localChat.model, mode: 'local', fell_back: fellBack });
   }
 }

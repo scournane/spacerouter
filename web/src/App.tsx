@@ -13,7 +13,7 @@ import {
   type CheckState,
 } from '@/components/Panels'
 import { useCamera } from '@/hooks/useCamera'
-import { getHealth, getProtocol, postCheck, setMars } from '@/lib/api'
+import { getHealth, getProtocol, postAsk, postCheck, setMars } from '@/lib/api'
 import { EARTH_ONE_WAY_MIN } from '@/lib/earth'
 import { speak, stopSpeech, unlockSpeech } from '@/lib/speech'
 import type { FeedItem, Health, Phase, Protocol, RunCheck, Tone, Verdict } from '@/types'
@@ -39,6 +39,7 @@ export default function App() {
   const [connectStartedAt, setConnectStartedAt] = useState(() => Date.now())
   const [shownRows, setShownRows] = useState(0)
   const [, setTick] = useState(0)
+  const [asking, setAsking] = useState(false)
 
   // Per-run bookkeeping. Reset swaps in a new object, so a check that was in flight
   // when Reset was pressed sees a different run and drops its result.
@@ -87,6 +88,9 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Typing an "m" into the coach box must not flip Mars mode.
+      const el = e.target as HTMLElement | null
+      if (el?.closest('input, textarea, [contenteditable="true"]') || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key === 'm' || e.key === 'M') toggleMars()
     }
     document.addEventListener('keydown', onKey)
@@ -102,6 +106,22 @@ export default function App() {
     setCaption(text)
     post('ai', text)
     return speak(text)
+  }
+
+  // Type to the coach (from the feed). The server answers from the protocol only, or says it's
+  // out of scope, on the cloud model or the laptop in Mars mode. The answer is posted, captioned and spoken.
+  async function onAsk(question: string) {
+    unlockSpeech()
+    if (!protocol || asking) return
+    const myRun = run.current
+    const stepId = phase === 'done' ? null : (protocol.steps[index]?.id ?? null)
+    post('crew', question)
+    setAsking(true)
+    const r = await postAsk(stepId, question, myRun.id)
+    if (run.current !== myRun) return
+    setAsking(false)
+    if (r.error) return post('ai', r.answer, 'unsure')
+    say(r.answer)
   }
 
   // ---- Systems check rows ----
@@ -275,6 +295,7 @@ export default function App() {
     setFeedOpen(false)
     setVerdict({ kind: 'idle' })
     setCaption('')
+    setAsking(false)
   }
 
   const step = protocol?.steps[index]
@@ -302,27 +323,27 @@ export default function App() {
       />
 
       <div className="flex min-h-0">
-        <main className="relative min-h-0 flex-1 overflow-hidden bg-black">
+        <main className="relative min-h-0 min-w-0 flex-1 overflow-clip bg-black">
           <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
 
-          <VerdictBanner verdict={verdict} />
+          <VerdictBanner verdict={verdict} right={feedOpen ? 'right-[444px]' : 'right-[104px]'} />
 
           {phase === 'running' && (
-            <ActionCard label={stepLabel} text={caption}>
+            <ActionCard label={stepLabel} text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'}>
               <BigButton onClick={onCheck} disabled={busy} className="px-10 text-2xl">
                 <Camera01 size={26} /> {busy ? 'Checking…' : 'Check'}
               </BigButton>
             </ActionCard>
           )}
 
-          {(phase === 'help' || phase === 'stopped') && <ActionCard label="Stop" text={caption} />}
+          {(phase === 'help' || phase === 'stopped') && <ActionCard label="Stop" text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'} />}
 
           {phase === 'done' && <Handoff summary={summary} uplinks={feed.filter(i => i.kind === 'earth')} checks={checks} />}
 
           {!['start', 'intake'].includes(phase) && (
             <>
-              <ChatButton count={feed.filter(i => i.kind === 'earth').length} onClick={() => setFeedOpen(o => !o)} />
-              <Feed items={feed} open={feedOpen} onClose={() => setFeedOpen(false)} />
+              {!feedOpen && <ChatButton count={feed.filter(i => i.kind === 'earth').length} onClick={() => setFeedOpen(true)} />}
+              <Feed items={feed} open={feedOpen} onClose={() => setFeedOpen(false)} onSend={onAsk} sending={asking} />
             </>
           )}
 

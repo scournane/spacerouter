@@ -11,6 +11,10 @@ export const local = {
   timeoutMs: Number(env.LOCAL_TIMEOUT_MS || 60000),
 };
 
+// Typed questions on the laptop. Defaults to the vision model you already pulled; set
+// LOCAL_CHAT_MODEL=gpt-oss:20b to answer with OpenAI's open model instead (about 13 GB, 16 GB+ RAM).
+export const localChat = { ...local, model: env.LOCAL_CHAT_MODEL || local.model };
+
 const enabled = env.OFFLINE !== '0'; // OFFLINE=0 makes the app cloud-only, like main
 const force = (env.FORCE_MODE || 'auto').toLowerCase(); // auto | cloud | local
 const LINK_EVERY_MS = Number(env.LINK_EVERY_MS || 2000);
@@ -52,6 +56,7 @@ export function status(cloudProblem) {
     ping_status: state.pingStatus, // 401 = the cloud API key is wrong
     mars_switch: state.mars,
     local_model: local.model,
+    local_chat_model: localChat.model,
     local_ready: state.localReady,
   };
 }

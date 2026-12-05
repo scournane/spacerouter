@@ -43,6 +43,23 @@ Mars mode before the demo so it's warm.
    "on this laptop" under the Earth countdown.
 4. Turn the Wi-Fi back on. The badge goes back to the cloud model.
 
+## Typing to the coach
+
+Open the chat (the round button at the top right of the camera) and type in the box at the
+bottom; Enter sends it. Your question shows as a Crew message, and the answer as a Flight
+Surgeon message that's also captioned and spoken. It comes from the cloud model normally and
+from the laptop in Mars mode, with the same fallback as checks. Typing an "m" in the box
+doesn't flip Mars mode.
+
+The model may only restate the protocol. Anything it doesn't cover (doses, medicines, other
+injuries) gets "That's outside this training step. Ask the flight surgeon on Earth."
+
+On the laptop, questions go to the same vision model by default, so there's nothing extra to
+download. To answer with OpenAI's open model instead (a good line for the OpenAI judges):
+
+    ollama pull gpt-oss:20b                 # about 13 GB, needs 16 GB+ of memory
+    LOCAL_CHAT_MODEL=gpt-oss:20b npm start
+
 ## Accuracy for the proof slide
 
 The team's eval script works for the laptop model too:
