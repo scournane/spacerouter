@@ -60,6 +60,18 @@ download. To answer with OpenAI's open model instead (a good line for the OpenAI
     ollama pull gpt-oss:20b                 # about 13 GB, needs 16 GB+ of memory
     LOCAL_CHAT_MODEL=gpt-oss:20b npm start
 
+## Voice
+
+The coach speaks with [Kokoro-82M](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX),
+an open neural voice (Apache-2.0) that runs in Chrome on the laptop, on the GPU through WebGPU.
+It downloads once the first time the page opens (about 330 MB, or 90 MB without WebGPU), and
+the browser keeps it cached, so it works in Mars mode too. Open the page once on good Wi-Fi
+before the demo. The protocol's lines are rendered in the background as soon as it loads.
+
+Until it's ready, or if a new line takes more than 2.5 seconds to render, the old system voice
+reads it, so nothing ever waits on the voice. The console logs `[voice] Kokoro ready on webgpu`
+when it's loaded.
+
 ## Accuracy for the proof slide
 
 The team's eval script works for the laptop model too:

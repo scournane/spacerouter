@@ -5,6 +5,8 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // The voice worker (Kokoro) splits into chunks, which only ES module workers allow.
+  worker: { format: 'es' },
   resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
   server: { proxy: { '/api': process.env.API_URL ?? 'http://localhost:3000' } },
 })
