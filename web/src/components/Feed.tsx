@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowUp, CheckCircle, Cube01, HelpCircle, MessageChatSquare, Microphone01, Recording02, Send01, StopCircle, XClose, XCircle } from '@untitledui/icons'
 import { dictationSupported, startRecording, type Recording, type VoiceMode } from '@/lib/dictation'
-import { EARTH_ONE_WAY_MIN, EARTH_ONE_WAY_MS } from '@/lib/earth'
+import { EARTH_ONE_WAY_MS } from '@/lib/earth'
 import { stopSpeech } from '@/lib/speech'
 import { cn } from '@/lib/utils'
 import { onScreen, ringAround } from '@/lib/videoMap'
@@ -312,7 +312,6 @@ export function Feed({
       <div className="flex items-center gap-3 px-4 pt-4 pb-3">
         <div className="min-w-0">
           <div className="text-base font-semibold">Link to Earth</div>
-          <div className="text-sm text-muted-foreground tabular-nums">{EARTH_ONE_WAY_MIN} min signal delay</div>
         </div>
         <button
           type="button"

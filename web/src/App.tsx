@@ -351,7 +351,7 @@ export default function App() {
       return
     }
     if (intakeIndex < protocol.intake.length - 1) return patch(id, () => ({ intakeIndex: intakeIndex + 1 }))
-    uplink(id, { title: 'Intake', text: intakeLine(next), meta: 'Tourniquet protocol selected' })
+    uplink(id, { title: 'Intake', text: intakeLine(next) })
     patch(id, () => ({ phase: 'running', index: 0 }))
     post(id, 'ai', protocol.earth.intake)
     say(id, protocol.steps[0].say, protocol.steps[0].id)
