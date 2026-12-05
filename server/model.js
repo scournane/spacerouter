@@ -1,5 +1,5 @@
 // The only file that talks to the LLM provider. The API key never leaves the server.
-import { buildSystemPrompt, buildQuestionPrompt, parseAnswer, buildAskPrompt, cleanReply, OUT_OF_SCOPE } from './prompt.js';
+import { buildSystemPrompt, buildQuestionPrompt, parseAnswer, buildAskPrompt, cleanReply, OUT_OF_SCOPE, buildProtocolPrompt, parseProtocol } from './prompt.js';
 import * as offline from './offline.js';
 
 const BASE_URLS = {
@@ -145,5 +145,31 @@ export async function askQuestion(protocol, step, question) {
     console.error('[ask:local]', err.message);
     const hint = err.cause?.code === 'ECONNREFUSED' ? 'Ollama is not running' : err.message;
     return fail(`The on-device coach couldn't answer: ${hint}`, { model: offline.localChat.model, mode: 'local', fell_back: fellBack });
+  }
+}
+
+// Write steps for a custom injury (see buildProtocolPrompt). Routed like a question.
+// Returns {protocol, ms, model, mode} or {error, ms}. Never throws.
+export async function writeProtocol(description) {
+  const t0 = Date.now();
+  const system = buildProtocolPrompt();
+  const user = `Injury: ${description}`;
+  const p = cloudProblem();
+  const r = offline.route(p);
+  const done = (raw, extra) => ({ ...parseProtocol(raw, description), ms: Date.now() - t0, ...extra });
+  if (r === 'none') return { error: `No AI is reachable: ${p}`, ms: 0 };
+  if (r === 'cloud') {
+    try {
+      return done(await callChat(config, system, user), { model: config.model, mode: 'cloud' });
+    } catch (err) {
+      console.error('[write]', err.message);
+      if (!offline.canFallBack()) return { error: `Couldn't reach the AI: ${err.message}`, ms: Date.now() - t0 };
+    }
+  }
+  try {
+    return done(await callChat(offline.localChat, system, user), { model: offline.localChat.model, mode: 'local' });
+  } catch (err) {
+    console.error('[write:local]', err.message);
+    return { error: err.cause?.code === 'ECONNREFUSED' ? 'Ollama is not running.' : `The on-device AI failed: ${err.message}`, ms: Date.now() - t0 };
   }
 }

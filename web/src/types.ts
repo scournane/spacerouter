@@ -24,6 +24,9 @@ export type VisualLabels = {
 }
 
 export type Protocol = {
+  id?: string // set on AI-written (custom) protocols
+  custom?: boolean // AI-written, not reviewed
+  description?: string // what the crew typed
   title: string
   review_status: string
   // colors: what the live tracker looks for (see lib/track.ts). hand: null turns the glove marks off.
@@ -52,6 +55,7 @@ export type CheckResult = {
   ms: number | null
   model?: string
   mode?: 'cloud' | 'local'
+  fell_back?: boolean
   point?: [number, number] | null
   box?: [number, number, number, number] | null
 }
@@ -62,6 +66,7 @@ export type Health = {
   problem: string | null
   mode?: 'cloud' | 'local' | 'none'
   link_up?: boolean | null
+  ping_status?: number | null
   local_ready?: boolean | null
   mars_switch?: boolean
   local_model?: string

@@ -83,6 +83,8 @@ model) as the link drops, and a 16:9 slot for product footage. The visuals cross
 chapters. A bar at the top tracks scroll and turns into a green **View demo** link at the end.
 The app is at `/demo`.
 
+Custom injuries: picking "Something else" in intake asks the crew to describe the injury, and the AI writes 3 to 5 first-aid steps for it (no medicines or anything invasive), which the camera then checks like the tourniquet steps. Those steps are not reviewed by anyone medical, and the app says so on every step. They're saved in `logs/custom-protocols/`.
+
 Several injuries can run at once: a sidebar lists each one (where, who, which step, last message), **+** starts a new one at intake, and each keeps its own steps, checks and chat. Reset only restarts the one on screen.
 
 The app runs as one flow: a start page with a systems check (camera, network, cloud AI,
