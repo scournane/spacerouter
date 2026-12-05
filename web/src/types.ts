@@ -89,4 +89,17 @@ export type RunCheck = { stepTitle: string; answer: Answer; reason: string; imag
 export type Tone = 'info' | 'pass' | 'fix' | 'unsure'
 
 // One line in the live feed: what the AI said, what the crew did, or an update sent to Earth.
-export type FeedItem = { id: number; kind: 'ai' | 'crew' | 'earth'; text: string; at: number; tone: Tone; image?: string | null; stepId?: string } & Spot
+// Earth updates add a title line, an optional verdict label and small metadata; text is the one-sentence detail.
+export type FeedItem = {
+  id: number
+  kind: 'ai' | 'crew' | 'earth'
+  text: string
+  at: number
+  tone: Tone
+  image?: string | null
+  title?: string
+  verdict?: string
+  meta?: string
+  // Coach lines tied to a protocol step get View details (a 3D how-to of that step).
+  stepId?: string
+} & Spot
