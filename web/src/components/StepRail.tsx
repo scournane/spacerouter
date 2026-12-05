@@ -8,7 +8,7 @@ import type { Phase, Protocol, Verdict } from '@/types'
 const REVIEW_MS = 5000
 // One wheel or trackpad flick moves one step.
 const WHEEL_STEP = 30
-const WHEEL_GAP_MS = 350
+const WHEEL_PAUSE_MS = 200
 const PAD = 24
 
 type Item = { title: string; say: string; tags: string[] }
@@ -76,14 +76,16 @@ export function StepRail({
     return () => document.removeEventListener('keydown', onKey)
   }, [move])
 
-  const wheel = useRef({ sum: 0, at: 0 })
+  // A gesture ends at the first pause in wheel events, so a flick with its momentum is one step.
+  const wheel = useRef({ sum: 0, last: -Infinity, moved: false })
   function onWheel(e: React.WheelEvent) {
     const w = wheel.current
+    if (e.timeStamp - w.last > WHEEL_PAUSE_MS) Object.assign(w, { sum: 0, moved: false })
+    w.last = e.timeStamp
     w.sum += e.deltaY
-    if (Math.abs(w.sum) < WHEEL_STEP || e.timeStamp - w.at < WHEEL_GAP_MS) return
+    if (w.moved || Math.abs(w.sum) < WHEEL_STEP) return
+    w.moved = true
     move(Math.sign(w.sum))
-    w.sum = 0
-    w.at = e.timeStamp
   }
 
   // The list sits at the top of the rail and scrolls up only as far as it takes to keep the open
@@ -93,22 +95,22 @@ export function StepRail({
   const list = useRef<HTMLOListElement>(null)
   const rows = useRef<(HTMLLIElement | null)[]>([])
   const lastTops = useRef<number[]>([])
+  // Returns where each line sits on the rail once any slide has finished.
   const scroll = useCallback(() => {
     const box = rows.current[expanded]
-    if (!rail.current || !list.current || !box) return
+    if (!rail.current || !list.current || !box) return []
     const room = rail.current.clientHeight - PAD
     const shift = Math.max(PAD - box.offsetTop, Math.min(0, room - box.offsetTop - box.offsetHeight))
     list.current.style.transform = `translateY(${shift}px)`
+    return rows.current.map(el => shift + (el?.offsetTop ?? 0))
   }, [expanded])
   useLayoutEffect(() => {
-    scroll()
+    const tops = scroll()
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-    // Measure where each line ends up, without any slide still running.
-    for (const el of rows.current) if (el) Object.assign(el.style, { transition: 'none', transform: '' })
-    const tops = rows.current.map(el => el?.getBoundingClientRect().top ?? 0)
     rows.current.forEach((el, i) => {
       const from = lastTops.current[i]
       if (!el || still || from === undefined || from === tops[i]) return
+      el.style.transition = 'none'
       el.style.transform = `translateY(${from - tops[i]}px)`
       void el.offsetHeight
       el.style.transition = 'transform 300ms var(--ease-out-strong)'
@@ -116,12 +118,11 @@ export function StepRail({
     })
     lastTops.current = tops
   }, [scroll])
+  // The open box grows when a fix or a stop line shows, and the rail changes with the window.
   useEffect(() => {
-    if (!rail.current) return
-    const ro = new ResizeObserver(() => {
-      scroll()
-      lastTops.current = rows.current.map(el => el?.getBoundingClientRect().top ?? 0)
-    })
+    if (!rail.current || !list.current) return
+    const ro = new ResizeObserver(() => void (lastTops.current = scroll()))
+    ro.observe(list.current)
     ro.observe(rail.current)
     return () => ro.disconnect()
   }, [scroll])
@@ -129,8 +130,8 @@ export function StepRail({
   if (phase === 'stopped') {
     return (
       <aside className="w-[360px] shrink-0 border-r p-6">
-        <div className="rounded-(--radius) border border-foreground bg-surface p-6">
-          <Tag className="border-fix bg-fix text-white">Stop</Tag>
+        <div className="rounded-(--radius) border border-foreground bg-card p-6">
+          <Tag className="border-fix bg-fix text-foreground">Stop</Tag>
           <p className="mt-4 text-2xl leading-snug text-fix">{protocol.intake_stop}</p>
         </div>
       </aside>
@@ -226,7 +227,7 @@ function StepBox({
       key={`${item.title}-${live}`}
       className={cn(
         'animate-in fade-in rounded-(--radius) border p-5 duration-200',
-        live ? 'border-foreground bg-surface' : 'border-faint',
+        live ? 'border-foreground bg-card' : 'border-faint',
       )}
     >
       {(tags.length > 0 || help) && (
@@ -239,7 +240,7 @@ function StepBox({
               {t}
             </Tag>
           ))}
-          {help && <Tag className="border-fix bg-fix text-white">Get help</Tag>}
+          {help && <Tag className="border-fix bg-fix text-foreground">Get help</Tag>}
         </div>
       )}
       <div className={cn('flex items-start gap-3 text-[28px] leading-tight font-bold', (tags.length > 0 || help) && 'mt-4')}>
