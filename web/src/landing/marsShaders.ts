@@ -339,6 +339,7 @@ uniform sampler2D uNormal;
 uniform float uEncode;
 uniform vec3 uSun;
 uniform float uExposure;
+uniform vec3 uSky; // the page background, so the night side meets it rather than pure black
 varying vec2 vUv;
 varying vec3 vNormalV;
 varying vec3 vPosV;
@@ -365,7 +366,8 @@ void main() {
 
   col = col / (1.0 + col * 0.35); // gentle highlight roll-off
   col = max(mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 1.22), 0.0); // the roll-off greys; win back the rust
-  gl_FragColor = vec4(pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+  vec3 outCol = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
+  gl_FragColor = vec4(1.0 - (1.0 - outCol) * (1.0 - uSky), 1.0);
 }
 `
 
@@ -387,6 +389,6 @@ varying float vBright;
 void main() {
   vec2 c = gl_PointCoord - 0.5;
   float a = smoothstep(0.5, 0.2, length(c));
-  gl_FragColor = vec4(vec3(0.94, 0.94, 0.98) * vBright * a, 1.0);
+  gl_FragColor = vec4(vec3(0.94, 0.94, 0.98) * vBright * a, 1.0); // added onto the background
 }
 `

@@ -16,6 +16,8 @@ const POSES: Record<string, Pose> = {
   earth: { x: 0.75, y: 0.5, d: 0.58, lon: 70, tilt: -0.42 },
   closing: { x: 0.7, y: 0.52, d: 0.84, lon: -20, tilt: 0.25 },
 }
+// With reduced motion Mars holds one pose for the whole page, far enough right to clear the diagram.
+const STILL: Pose = { x: 0.86, y: 0.5, d: 0.86, lon: -95, tilt: 0.32 }
 const NARROW = 900 // below this width Mars sits above and behind the text
 
 const FOV = 20
@@ -75,7 +77,7 @@ function makeStars(): THREE.Points {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1))
   geo.setAttribute('aBright', new THREE.BufferAttribute(bright, 1))
-  const mat = new THREE.ShaderMaterial({ vertexShader: starVertex, fragmentShader: starFragment, uniforms: { uPixelRatio: { value: 1 } }, depthWrite: false })
+  const mat = new THREE.ShaderMaterial({ vertexShader: starVertex, fragmentShader: starFragment, uniforms: { uPixelRatio: { value: 1 } }, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending })
   return new THREE.Points(geo, mat)
 }
 
@@ -94,7 +96,8 @@ export default function Mars() {
     }
     const still = window.matchMedia('(prefers-reduced-motion: reduce)')
     const bg = getComputedStyle(document.documentElement).getPropertyValue('--background').trim() || '#000'
-    renderer.setClearColor(new THREE.Color(bg))
+    const sky = new THREE.Color(bg)
+    renderer.setClearColor(sky)
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5)
     renderer.setPixelRatio(pixelRatio)
 
@@ -136,6 +139,7 @@ export default function Mars() {
       uniforms: {
         uAlbedo: { value: albedoRT.texture }, uNormal: { value: normalRT.texture }, uEncode: { value: encode },
         uSun: { value: new THREE.Vector3(-0.85, 0.32, 0.55) }, uExposure: { value: 1.45 },
+        uSky: { value: new THREE.Vector3().fromArray(sky.clone().convertLinearToSRGB().toArray()) },
       },
     })
     const planet = new THREE.Mesh(new THREE.SphereGeometry(1, 256, 128), planetMat)
@@ -213,7 +217,7 @@ export default function Mars() {
         }
       }
       if (still.matches) {
-        place(POSES.hero)
+        place(STILL)
         renderer.render(scene, camera)
         return // one frame; redrawn only on resize
       }
