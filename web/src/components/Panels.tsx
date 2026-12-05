@@ -1,15 +1,21 @@
-import { AlertTriangle, Check, CheckCircle, CheckVerified01, CpuChip01, HelpCircle, Signal01, XCircle } from '@untitledui/icons'
+import {
+  AlertTriangle,
+  Camera01,
+  CheckCircle,
+  CheckVerified01,
+  CpuChip01,
+  Globe02,
+  HelpCircle,
+  Loading02,
+  RefreshCcw01,
+  Send01,
+  Signal01,
+  Wifi,
+  XCircle,
+} from '@untitledui/icons'
 import { cn } from '@/lib/utils'
-import type { Health, Phase, RunCheck, Step, Verdict } from '@/types'
-
-// One entrance for things that appear because the state changed (a verdict, Mars mode):
-// short, ease-out, from slightly below and blurred. Off under reduced motion.
-const ENTER =
-  'transition-[opacity,translate,filter] duration-[220ms] ease-(--ease-out-strong) starting:translate-y-3 starting:opacity-0 starting:blur-[4px] motion-reduce:transition-none'
-
-function Outline({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <div className={cn('rounded-(--radius) border border-border', className)}>{children}</div>
-}
+import { EARTH_ONE_WAY_MS } from '@/lib/earth'
+import type { FeedItem, Health, RunCheck, Verdict } from '@/types'
 
 function Tag({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
@@ -19,101 +25,211 @@ function Tag({ className, children }: { className?: string; children: React.Reac
   )
 }
 
-export function Header({
+const PHASES = ['Assess', 'Treat', 'Hand off'] as const
+
+export function TopBar({
+  stage,
   health,
-  reviewStatus,
   onToggleMars,
+  onReset,
 }: {
+  stage: number | null
   health: Health | null
-  reviewStatus: string
   onToggleMars: () => void
+  onReset: () => void
 }) {
   const local = health?.mode === 'local'
   return (
-    <header className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
-      <h1 className="text-xl font-bold tracking-[0.1em] uppercase">Flight Surgeon</h1>
+    <header className="flex items-center gap-6 border-b px-6 py-3">
+      <span className="text-xl font-bold tracking-[0.1em] uppercase">Flight Surgeon</span>
+
+      <ol className="flex items-center gap-3">
+        {PHASES.map((name, i) => {
+          const done = stage !== null && i < stage
+          const current = stage === i
+          return (
+            <li key={name} className="flex items-center gap-3">
+              {i > 0 && (
+                <span className="relative h-px w-10 overflow-hidden bg-border">
+                  <span
+                    className="absolute inset-y-0 left-0 bg-pass transition-[width] duration-700 ease-out"
+                    style={{ width: stage !== null && i <= stage ? '100%' : '0%' }}
+                  />
+                </span>
+              )}
+              <span
+                className={cn(
+                  'label flex items-center gap-1.5 transition-colors duration-500',
+                  done ? 'text-pass' : current ? 'text-foreground' : 'text-faint',
+                )}
+              >
+                {done && <CheckCircle size={14} />}
+                {name}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+
       <span className="mr-auto" />
-      <Tag className="border-unsure text-unsure">Training</Tag>
-      <Tag className="border-unsure text-unsure">Protocol {reviewStatus.toLowerCase()}</Tag>
-      <button
-        type="button"
-        onClick={onToggleMars}
-        title="Mars mode (M)"
-        aria-pressed={health?.mars_switch ?? false}
-        aria-keyshortcuts="M"
-        className="rounded-(--radius) transition-colors duration-150 hover:bg-foreground/10 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-      >
-        <Tag className={cn(health?.problem || local ? 'border-fix text-fix' : 'text-muted-foreground')}>
+
+      <button type="button" onClick={onToggleMars} title="Mars mode (M)">
+        <Tag className={cn(local ? 'border-fix text-fix' : 'text-muted-foreground')}>
           {local ? <CpuChip01 size={16} /> : <Signal01 size={16} />}
-          {health?.problem ?? (local ? `Mars mode · ${health?.local_model}` : `Cloud · ${health?.model || '…'}`)}
+          {local ? 'Mars mode · on-device AI' : 'Cloud AI'}
         </Tag>
+      </button>
+      <button type="button" onClick={onReset} className="label flex items-center gap-2 text-muted-foreground hover:text-foreground">
+        <RefreshCcw01 size={16} /> Reset
       </button>
     </header>
   )
 }
 
-function clock(ms: number) {
-  const s = Math.ceil(ms / 1000)
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+export type CheckState = 'checking' | 'ok' | 'off' | 'fail'
+export type CheckRowData = { icon: typeof Wifi; label: string; state: CheckState; detail: string }
+
+export const CONNECT_ICONS = { camera: Camera01, network: Wifi, cloud: Globe02, local: CpuChip01, earth: Send01 }
+
+function StatusIcon({ state }: { state: CheckState }) {
+  if (state === 'checking') return <Loading02 size={22} className="animate-spin text-muted-foreground" />
+  if (state === 'ok') return <CheckCircle size={22} className="text-pass" />
+  if (state === 'off') return <AlertTriangle size={22} className="text-unsure" />
+  return <XCircle size={22} className="text-fix" />
 }
 
-// The number leads; what it counts down to reads as a sentence under it, not a label over it.
-export function EarthPanel({ msLeft, lastMs, local }: { msLeft: number | null; lastMs: number | null; local: boolean }) {
+// The page before the camera: what this is, and a vertical timeline of systems coming up.
+export function StartPage({
+  rows,
+  shown,
+  status,
+  ready,
+  onStart,
+}: {
+  rows: CheckRowData[]
+  shown: number
+  status: string | null
+  ready: boolean
+  onStart: () => void
+}) {
   return (
-    <Outline className={cn('p-5', msLeft !== null && 'border-foreground')}>
-      <div className="text-6xl leading-none font-semibold tabular-nums">{msLeft === null ? '--:--' : clock(msLeft)}</div>
-      <div className="mt-3 flex items-center gap-2 text-lg text-muted-foreground">
-        <Signal01 size={16} className="shrink-0" />
-        {msLeft === null ? 'Earth not called yet' : msLeft > 0 ? 'until a doctor on Earth replies' : "Earth's reply is due"}
+    <div className="absolute inset-0 grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-center gap-16 bg-black px-16">
+      <div className="max-w-[620px]">
+        <div className="text-[64px] leading-none font-bold tracking-[0.02em] uppercase">Flight Surgeon</div>
+        <p className="mt-6 text-2xl leading-snug">
+          Flight Surgeon watches your hands through the camera and checks each step as you treat an injury.
+          If something is off, it tells you how to fix it right away, and it keeps doctors on Earth updated as you work.
+        </p>
+        <BigButton onClick={onStart} disabled={!ready} className="mt-12 px-12 text-2xl">
+          {ready ? 'Start' : 'Preparing…'}
+        </BigButton>
       </div>
-      <div className="mt-5 flex min-h-7 items-center gap-2 border-t pt-4 text-lg">
-        {lastMs !== null && (
-          <>
-            <span className="label text-muted-foreground">AI coach</span>
-            <span className="font-semibold tabular-nums">{(lastMs / 1000).toFixed(1)} s</span>
-            {local && <span className="label text-fix">On this laptop</span>}
-          </>
-        )}
+
+      <div>
+        <div className="label flex items-center gap-3 text-muted-foreground">
+          {!status && <Loading02 size={16} className="animate-spin" />}
+          {status ?? 'Systems check'}
+        </div>
+        <ol className="relative mt-6 ml-3 border-l border-border">
+          {rows.slice(0, shown).map(r => (
+            <li key={r.label} className="animate-in fade-in slide-in-from-left-2 relative pb-7 pl-9 duration-500">
+              <span className="absolute -left-[12px] top-0.5 bg-black">
+                <StatusIcon state={r.state} />
+              </span>
+              <div className="label flex items-center gap-2 text-lg">
+                <r.icon size={18} className="text-muted-foreground" /> {r.label}
+              </div>
+              <div className={cn('mt-1 text-lg', r.state === 'ok' ? 'text-foreground' : r.state === 'checking' ? 'text-muted-foreground' : 'text-unsure')}>
+                {r.detail}
+              </div>
+            </li>
+          ))}
+        </ol>
       </div>
-    </Outline>
+    </div>
   )
 }
 
-export function StepPanel({ steps, index, phase }: { steps: Step[]; index: number; phase: Phase }) {
-  const done = phase === 'done'
-  const position = done ? steps.length : index + 1
+// One question at a time before the camera starts.
+export function IntakePage({
+  question,
+  options,
+  index,
+  total,
+  answers,
+  onAnswer,
+}: {
+  question: string
+  options: { label: string; stop?: boolean }[]
+  index: number
+  total: number
+  answers: { question: string; answer: string }[]
+  onAnswer: (option: { label: string; stop?: boolean }) => void
+}) {
   return (
-    <Outline className="p-5">
-      <div className="flex items-baseline justify-between gap-4">
-        <h2 className="text-3xl font-semibold text-balance">{done ? 'All steps checked' : steps[index]?.title}</h2>
-        <span className="shrink-0 text-lg text-muted-foreground tabular-nums">
-          <span aria-hidden>
-            {position}/{steps.length}
-          </span>
-          <span className="sr-only">
-            Step {position} of {steps.length}
-          </span>
-        </span>
+    <div className="absolute inset-0 flex flex-col justify-center bg-black px-16">
+      <div className="max-w-[860px]">
+        <div className="label text-muted-foreground">
+          Intake · {index + 1} of {total}
+        </div>
+        <div className="mt-3 h-1 w-full max-w-[420px] overflow-hidden rounded-full bg-border">
+          <div className="h-full bg-foreground transition-[width] duration-500 ease-(--ease-out-strong)" style={{ width: `${(index / total) * 100}%` }} />
+        </div>
+        <div key={question} className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+          <div className="mt-8 text-[48px] leading-tight font-bold">{question}</div>
+          <div className="mt-8 flex flex-wrap gap-4">
+            {options.map(o => (
+              <BigButton key={o.label} onClick={() => onAnswer(o)} className="text-lg tracking-[0.06em]">
+                {o.label}
+              </BigButton>
+            ))}
+          </div>
+        </div>
+        {answers.length > 0 && (
+          <ol className="mt-12 space-y-2 text-lg text-muted-foreground">
+            {answers.map(a => (
+              <li key={a.question} className="flex gap-3">
+                <CheckCircle size={20} className="mt-1 text-pass" /> {a.question} <span className="text-foreground">{a.answer}</span>
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
-      <ol className="mt-4 space-y-2 text-lg">
-        {steps.map((s, i) => {
-          const isDone = done || i < index
-          return (
-            <li key={s.id} className={cn('flex items-center gap-2', isDone ? 'text-pass' : i === index ? 'text-foreground' : 'text-muted-foreground')}>
-              <span className="w-6 tabular-nums">{isDone ? <Check size={20} /> : `${i + 1}.`}</span>
-              {s.title}
-              {isDone && <span className="sr-only">(done)</span>}
-            </li>
-          )
-        })}
-      </ol>
-    </Outline>
+    </div>
+  )
+}
+
+// The one card at the bottom of the camera: what to do now, and the action for it.
+export function ActionCard({ label, text, children }: { label: string; text: string; children?: React.ReactNode }) {
+  return (
+    <div className="absolute inset-x-6 bottom-6 flex items-center gap-6 rounded-(--radius) border border-border bg-black/85 px-7 py-5">
+      <div className="min-w-0 flex-1">
+        <div className="label text-muted-foreground">{label}</div>
+        <div key={text} className="animate-in fade-in mt-1 text-3xl leading-tight font-medium duration-300">
+          {text}
+        </div>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+export function BigButton({ className, ...props }: React.ComponentProps<'button'>) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        'label flex h-16 shrink-0 items-center gap-3 rounded-(--radius) border-2 border-foreground px-8 text-xl font-bold transition-[background-color,scale] duration-150 ease-(--ease-out-strong) hover:bg-foreground/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground active:scale-[0.97] disabled:border-faint disabled:text-faint disabled:active:scale-100 motion-reduce:transition-none',
+        className,
+      )}
+      {...props}
+    />
   )
 }
 
 const VERDICT_STYLE = {
   idle: { box: '', icon: null },
-  checking: { box: 'bg-black/80 text-foreground border border-border', icon: null },
+  checking: { box: 'border border-border bg-black/85 text-foreground', icon: Loading02 },
   pass: { box: 'bg-pass text-white', icon: CheckCircle },
   fix: { box: 'bg-fix text-white', icon: XCircle },
   unsure: { box: 'bg-unsure text-black', icon: HelpCircle },
@@ -121,112 +237,76 @@ const VERDICT_STYLE = {
   done: { box: 'bg-pass text-white', icon: CheckVerified01 },
 } as const
 
-// Sits over the bottom of the camera, so the verdict lands where everyone is already looking.
-// Each new verdict re-enters (keyed by kind); the live region stays mounted so screen readers hear it.
 export function VerdictBanner({ verdict }: { verdict: Verdict }) {
-  const show = verdict.kind !== 'idle' && verdict.kind !== 'done'
-  const spoken = show ? [verdict.title, verdict.reason].filter(Boolean).join('. ') : ''
+  if (verdict.kind === 'idle' || verdict.kind === 'done') return null
   const { box, icon: Icon } = VERDICT_STYLE[verdict.kind]
+  const checking = verdict.kind === 'checking'
   return (
-    <>
-      <div role="status" aria-live="polite" className="sr-only">
-        {spoken}
-      </div>
-      {show && (
-        <div key={verdict.kind} aria-hidden className={cn('absolute inset-x-6 bottom-6 flex items-center gap-5 rounded-(--radius) px-7 py-5', box, ENTER)}>
-          {Icon && <Icon size={56} className="shrink-0" />}
-          <div>
-            <div className={cn('font-bold uppercase tracking-[0.02em]', verdict.kind === 'checking' ? 'text-3xl' : 'text-[64px] leading-none')}>
-              {verdict.title}
-            </div>
-            {verdict.reason && <div className="mt-2 text-xl text-pretty">{verdict.reason}</div>}
-          </div>
+    <div className={cn('animate-in fade-in slide-in-from-top-2 absolute inset-x-6 top-6 flex items-center gap-5 rounded-(--radius) px-7 py-5 duration-300', box)}>
+      {Icon && <Icon size={checking ? 36 : 56} className={cn('shrink-0', checking && 'animate-spin')} />}
+      <div>
+        <div className={cn('font-bold tracking-[0.02em] uppercase', checking ? 'text-3xl' : 'text-[64px] leading-none')}>
+          {verdict.title}
         </div>
-      )}
-    </>
-  )
-}
-
-// DESIGN.md hero: the camera is the full-bleed image, and the text block floats in its left third.
-export function StartScreen() {
-  return (
-    <div className="absolute inset-0 flex flex-col justify-center bg-black/70 px-14">
-      <div className="max-w-[560px]">
-        <p className="text-[64px] leading-none font-bold tracking-[0.02em] uppercase">Flight Surgeon</p>
-        <p className="mt-5 text-2xl leading-snug text-pretty">An AI coach that watches your hands and catches mistakes as they happen.</p>
-        <p className="label mt-8 text-muted-foreground">Press Call Earth to begin</p>
+        {verdict.reason && <div className="mt-2 text-xl">{verdict.reason}</div>}
       </div>
     </div>
   )
 }
 
-// Mars mode readout over the camera, big enough to read from the back of the booth.
-export function MarsHud() {
-  return (
-    <div className={cn('label absolute top-6 left-6 flex items-center gap-2.5 rounded-(--radius) border border-fix bg-black/70 px-4 py-2.5 text-lg text-fix', ENTER)}>
-      <CpuChip01 size={22} /> Mars mode · On-device model
-    </div>
-  )
-}
+const hhmmss = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
 
-const RESULT = {
-  yes: { Icon: CheckCircle, tone: 'text-pass', word: 'Passed' },
-  no: { Icon: XCircle, tone: 'text-fix', word: 'Fix' },
-  cant_tell: { Icon: HelpCircle, tone: 'text-unsure', word: "Couldn't tell" },
-} as const
-
-export function RunRecord({ checks, summary }: { checks: RunCheck[]; summary: string }) {
+export function Handoff({ summary, uplinks, checks }: { summary: string; uplinks: FeedItem[]; checks: RunCheck[] }) {
+  const now = Date.now()
   return (
-    <div className="absolute inset-0 flex flex-col gap-[18px] overflow-y-auto overscroll-contain bg-black/90 p-8">
-      <div className="flex items-center gap-4">
-        <CheckVerified01 size={48} className="shrink-0 text-pass" />
-        <div>
-          <h2 className="text-[64px] leading-none font-bold tracking-[0.02em] text-pass uppercase">Complete</h2>
-          <p className="mt-2 text-xl text-pretty">{summary}</p>
+    <div className="absolute inset-0 grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-8 overflow-y-auto bg-black/95 p-8">
+      <div>
+        <div className="flex items-center gap-4">
+          <CheckVerified01 size={52} className="text-pass" />
+          <div className="text-[64px] leading-none font-bold tracking-[0.02em] text-pass uppercase">Complete</div>
         </div>
+        <div className="mt-3 text-xl">{summary}</div>
+
+        <div className="label mt-8 text-muted-foreground">Sent to Earth</div>
+        <ol className="mt-3 ml-2.5 border-l border-border">
+          {uplinks.map(p => {
+            const left = p.at + EARTH_ONE_WAY_MS - now
+            return (
+              <li key={p.id} className="relative pb-4 pl-6">
+                <Send01 size={18} className="absolute top-0.5 -left-2.5 bg-black text-muted-foreground" />
+                <div className="text-lg">{p.text.split('\n')[0]}</div>
+                <div className="text-sm text-muted-foreground tabular-nums">
+                  Mars {hhmmss(p.at)} · {left > 0 ? `reaches Earth in ${Math.ceil(left / 60_000)} min` : 'received on Earth'}
+                </div>
+              </li>
+            )
+          })}
+        </ol>
       </div>
-      <h3 className="label mt-4 text-muted-foreground">Training record</h3>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-[18px]">
-        {checks.map((c, i) => {
-          const { Icon, tone, word } = RESULT[c.answer]
-          return (
-            <Outline key={i} className="overflow-hidden">
-              {c.image && (
-                <img
-                  src={c.image}
-                  alt={`Camera frame checked for ${c.stepTitle}`}
-                  width={1280}
-                  height={720}
-                  className="aspect-video h-auto w-full -scale-x-100 object-cover"
-                />
-              )}
-              <div className="flex items-start gap-2 p-4">
-                <Icon size={20} className={cn('mt-0.5 shrink-0', tone)} />
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                    <span className="font-semibold">
-                      <span className="sr-only">{word}: </span>
-                      {c.stepTitle}
-                    </span>
-                    <span className="text-sm text-muted-foreground tabular-nums">{c.at}</span>
-                  </div>
-                  <div className="mt-1 break-words text-muted-foreground text-pretty">{c.reason}</div>
+
+      <div>
+        <div className="label text-muted-foreground">Training record</div>
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          {checks.map((c, i) => (
+            <div key={i} className="overflow-hidden rounded-(--radius) border border-border">
+              {c.image && <img src={c.image} alt="" className="aspect-video w-full -scale-x-100 object-cover" />}
+              <div className="flex items-start gap-2 p-3">
+                {c.answer === 'yes' ? (
+                  <CheckCircle size={20} className="mt-0.5 shrink-0 text-pass" />
+                ) : c.answer === 'no' ? (
+                  <XCircle size={20} className="mt-0.5 shrink-0 text-fix" />
+                ) : (
+                  <HelpCircle size={20} className="mt-0.5 shrink-0 text-unsure" />
+                )}
+                <div>
+                  <div className="font-semibold">{c.stepTitle}</div>
+                  <div className="text-muted-foreground">{c.reason}</div>
                 </div>
               </div>
-            </Outline>
-          )
-        })}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
-  )
-}
-
-export function Caption({ text }: { text: string }) {
-  return (
-    <Outline className="mx-6 flex min-h-24 items-center justify-center px-6 py-5 text-center text-3xl leading-tight font-medium text-balance">
-      <p role="status" aria-live="polite">
-        {text}
-      </p>
-    </Outline>
   )
 }

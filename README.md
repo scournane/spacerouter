@@ -73,9 +73,11 @@ Then open a pull request on GitHub and merge it once the app still runs. Feature
 
 ## Status
 
-The booth screen is rebuilt in React in the mission-control style from DESIGN.md: a start screen,
-Pass or Fix over the camera, the Earth countdown with the AI's answer time, and a training record
-with a photo of every check at the end. The whole flow works against a stand-in model. It hasn't
-been tested on the real model yet: we're waiting on the API key (or Ollama for Mars mode), and
-the prop arm needs a glove on the hand end. Next up are the logo, the first real model test, a
-set of labeled prop photos for the eval, and a timed 60-second demo run.
+The app runs as one flow: a start page with a systems check (camera, network, cloud AI,
+on-device AI, Earth link), a short intake survey, then the camera page for Assess and Treat,
+and a hand-off record at the end. A chat button on the camera page slides out the link to Earth:
+what the AI said, what the crew did, and every photo and finding sent to Earth, with a ring
+where the AI looked and a 20 minute travel time. With no cloud key set yet, every check runs
+on the laptop model (Mars mode). The cloud model is not wired up yet; the pick is xAI
+`grok-4.20-0309-non-reasoning` (needs an xAI key), with an Anthropic model as the runner-up
+(needs an adapter).

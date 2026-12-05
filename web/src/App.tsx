@@ -1,37 +1,51 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera01, RefreshCcw01, Signal01 } from '@untitledui/icons'
-import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
-import { Caption, EarthPanel, Header, MarsHud, RunRecord, StartScreen, StepPanel, VerdictBanner } from '@/components/Panels'
+import { Camera01 } from '@untitledui/icons'
+import { ChatButton, Feed } from '@/components/Feed'
+import {
+  ActionCard,
+  BigButton,
+  CONNECT_ICONS,
+  Handoff,
+  IntakePage,
+  StartPage,
+  TopBar,
+  VerdictBanner,
+  type CheckState,
+} from '@/components/Panels'
 import { useCamera } from '@/hooks/useCamera'
-import { useEarth } from '@/hooks/useEarth'
 import { getHealth, getProtocol, postCheck, setMars } from '@/lib/api'
+import { EARTH_ONE_WAY_MIN } from '@/lib/earth'
 import { speak, stopSpeech, unlockSpeech } from '@/lib/speech'
-import type { Health, Phase, Protocol, RunCheck, Verdict } from '@/types'
+import type { FeedItem, Health, Phase, Protocol, RunCheck, Tone, Verdict } from '@/types'
 
-const EARTH_DELAY_MIN = 20
 const MAX_STRIKES = 2
-const START_CAPTION = 'Press Call Earth to start.'
+const VERDICT_WORD = { yes: 'PASS', no: 'FIX', cant_tell: 'UNCLEAR' } as const
 
 export default function App() {
   const [protocol, setProtocol] = useState<Protocol | null>(null)
   const [health, setHealth] = useState<Health | null>(null)
-  const [phase, setPhase] = useState<Phase>('idle')
+  const [phase, setPhase] = useState<Phase>('start')
   const [index, setIndex] = useState(0)
   const [verdict, setVerdict] = useState<Verdict>({ kind: 'idle' })
-  const [caption, setCaption] = useState(START_CAPTION)
+  const [caption, setCaption] = useState('')
   const [busy, setBusy] = useState(false)
-  const [lastMs, setLastMs] = useState<number | null>(null)
-  const [lastLocal, setLastLocal] = useState(false)
   const [checks, setChecks] = useState<RunCheck[]>([])
   const [summary, setSummary] = useState('')
+  const [feed, setFeed] = useState<FeedItem[]>([])
+  const [feedOpen, setFeedOpen] = useState(false)
+  const [intakeIndex, setIntakeIndex] = useState(0)
+  const [answers, setAnswers] = useState<{ question: string; answer: string }[]>([])
+  const [online, setOnline] = useState(() => navigator.onLine)
+  const [shownRows, setShownRows] = useState(0)
+  const [connectStartedAt, setConnectStartedAt] = useState(() => Date.now())
+  const [, setTick] = useState(0)
 
   // Per-run bookkeeping. Reset swaps in a new object, so a check that was in flight
   // when Reset was pressed sees a different run and drops its result.
   const run = useRef({ id: crypto.randomUUID(), strikes: {} as Record<string, number>, fixes: 0, busy: false })
+  const feedId = useRef(0)
 
   const camera = useCamera()
-  const earth = useEarth()
 
   useEffect(() => {
     getProtocol().then(setProtocol)
@@ -44,6 +58,27 @@ export default function App() {
     const timer = setInterval(refresh, 2000)
     return () => clearInterval(timer)
   }, [])
+
+  useEffect(() => {
+    const on = () => setOnline(true)
+    const off = () => setOnline(false)
+    window.addEventListener('online', on)
+    window.addEventListener('offline', off)
+    return () => {
+      window.removeEventListener('online', on)
+      window.removeEventListener('offline', off)
+    }
+  }, [])
+
+  // Systems check: reveal one row at a time so the screen reads as checks running in order.
+  useEffect(() => {
+    if (phase !== 'start') return
+    const timer = setInterval(() => {
+      setShownRows(n => Math.min(5, n + 1))
+      setTick(t => t + 1)
+    }, 700)
+    return () => clearInterval(timer)
+  }, [phase])
 
   async function toggleMars() {
     await setMars(!health?.mars_switch)
@@ -58,54 +93,136 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey)
   })
 
-  useEffect(() => {
-    if (camera.error) setCaption(`Camera problem: ${camera.error}. Allow the camera and reload.`)
-  }, [camera.error])
+  function post(kind: FeedItem['kind'], text: string, tone: Tone = 'info', image?: string | null, point?: [number, number] | null) {
+    const item = { id: ++feedId.current, kind, text, at: Date.now(), tone, image, point }
+    setFeed(list => [...list, item])
+  }
 
   function say(text: string) {
     setCaption(text)
+    post('ai', text)
     return speak(text)
   }
 
-  function onCallEarth() {
+  // ---- Systems check rows ----
+  const waited = Date.now() - connectStartedAt
+  const cameraRow: CheckState = camera.error ? 'fail' : camera.ready ? 'ok' : 'checking'
+  const hasKey = !!health?.model
+  const timedOut = waited > 6000
+  const cloudRow: CheckState = !health
+    ? timedOut ? 'off' : 'checking'
+    : health.link_up === true
+      ? 'ok'
+      : !hasKey || !online || health.link_up === false || timedOut
+        ? 'off'
+        : 'checking'
+  const localRow: CheckState = !health
+    ? timedOut ? 'fail' : 'checking'
+    : health.local_ready === true
+      ? 'ok'
+      : health.local_ready === false
+        ? 'fail'
+        : timedOut
+          ? 'fail'
+          : 'checking'
+  const rows = [
+    { icon: CONNECT_ICONS.camera, label: 'Camera', state: cameraRow, detail: camera.error ? 'Blocked. Allow the camera and reload.' : camera.ready ? 'Live' : 'Starting…' },
+    { icon: CONNECT_ICONS.network, label: 'Network', state: (online ? 'ok' : 'off') as CheckState, detail: online ? 'Online' : 'No Wi-Fi' },
+    {
+      icon: CONNECT_ICONS.cloud,
+      label: 'Cloud AI',
+      state: cloudRow,
+      detail: cloudRow === 'ok' ? `Reachable · ${health?.model}` : cloudRow === 'checking' ? 'Reaching the model…' : !hasKey ? 'No API key' : 'Unreachable',
+    },
+    {
+      icon: CONNECT_ICONS.local,
+      label: 'On-device AI',
+      state: localRow,
+      detail: localRow === 'ok' ? `Ready · ${health?.local_model}` : localRow === 'checking' ? 'Loading…' : 'Not running',
+    },
+    { icon: CONNECT_ICONS.earth, label: 'Earth link', state: 'ok' as CheckState, detail: `Connected · ${EARTH_ONE_WAY_MIN} min each way` },
+  ]
+  const allShown = shownRows >= rows.length
+  const settled = allShown && rows.every(r => r.state !== 'checking')
+  const aiReady = cloudRow === 'ok' || localRow === 'ok'
+  const connectVerdict = !settled ? null : cloudRow === 'ok' ? 'Online' : localRow === 'ok' ? 'Mars mode' : 'No AI reachable'
+  const startReady = settled && aiReady && cameraRow === 'ok'
+
+  // ---- Run ----
+  function onStart() {
     unlockSpeech()
-    if (!protocol || earth.running) return
-    earth.start(EARTH_DELAY_MIN)
-    const intro = `Message sent to Earth. The reply is ${EARTH_DELAY_MIN} minutes away, so I'll coach you now.`
-    if (phase === 'idle') {
-      setPhase('running')
-      say(`${intro} ${protocol.steps[index].say}`)
-    } else {
-      say(intro)
+    if (!protocol) return
+    post('earth', 'MEDICAL EVENT\nCrew member injured. AI coach engaged on Mars.\nIntake follows.')
+    setPhase('intake')
+    setIntakeIndex(0)
+    setAnswers([])
+  }
+
+  function onAnswer(option: { label: string; stop?: boolean }) {
+    if (!protocol) return
+    const q = protocol.intake[intakeIndex]
+    const next = [...answers, { question: q.question, answer: option.label }]
+    setAnswers(next)
+    post('crew', `${q.question} ${option.label}.`)
+    if (option.stop) {
+      post('earth', `INTAKE\n${next.map(a => `${a.question} ${a.answer}`).join('\n')}\nOutside this protocol. Crew told to get help.`, 'unsure')
+      setPhase('stopped')
+      say(protocol.intake_stop)
+      return
     }
+    if (intakeIndex < protocol.intake.length - 1) return setIntakeIndex(intakeIndex + 1)
+    post('earth', `INTAKE\n${next.map(a => `${a.question} ${a.answer}`).join('\n')}\nProtocol selected: tourniquet.`)
+    setPhase('running')
+    setIndex(0)
+    say(`Earth has the intake. Messages take ${EARTH_ONE_WAY_MIN} minutes, so I'll work with you now. ${protocol.steps[0].say}`)
   }
 
   async function onCheck() {
     unlockSpeech()
-    if (!protocol || run.current.busy || phase === 'help' || phase === 'done') return
+    if (!protocol || run.current.busy || phase !== 'running') return
     const myRun = run.current
     const step = protocol.steps[index]
-    if (phase === 'idle') setPhase('running')
 
     myRun.busy = true
     setBusy(true)
-    setVerdict({ kind: 'checking', title: 'Checking…' })
+    post('crew', 'Check my work.')
+    setVerdict({ kind: 'checking', title: 'Checking' })
     const image = camera.grabFrame()
     const r = image
       ? await postCheck(step.id, image, myRun.id)
-      : { answer: 'cant_tell' as const, reason: 'Camera is not running. Allow the camera and reload.', ms: null }
+      : { answer: 'cant_tell' as const, reason: 'Camera is not running. Allow the camera and reload.', ms: null, seen: '' }
     if (run.current !== myRun) return
-    myRun.busy = false
-    setBusy(false)
-    setLastMs(r.ms)
-    setLastLocal(r.mode === 'local')
-    const at = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
-    setChecks(list => [...list, { stepTitle: step.title, answer: r.answer, reason: r.reason, image, at }])
+    // A pass keeps the button locked until the next step is up, so the same step can't be checked twice.
+    if (r.answer !== 'yes') {
+      myRun.busy = false
+      setBusy(false)
+    }
+    setChecks(list => [...list, { stepTitle: step.title, answer: r.answer, reason: r.reason, image, at: new Date().toISOString() }])
+
+    const secs = r.ms !== null ? `${(r.ms / 1000).toFixed(1)} s` : ''
+    const tone: Tone = r.answer === 'yes' ? 'pass' : r.answer === 'no' ? 'fix' : 'unsure'
+    post(
+      'earth',
+      [
+        `${step.title.toUpperCase()} · ${VERDICT_WORD[r.answer]}`,
+        `AI read: ${r.seen || r.reason}`,
+        r.answer === 'no' ? `Correction given: ${step.fix}` : '',
+        secs ? `Judged on Mars in ${secs}.` : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      tone,
+      image,
+      r.point,
+    )
 
     if (r.answer === 'yes') {
-      setVerdict({ kind: 'pass', title: 'Pass', reason: r.reason || step.pass })
+      setVerdict({ kind: 'pass', title: 'Pass', reason: `${r.reason || step.pass}${secs ? ` · AI ${secs}` : ''}` })
       await say(step.pass)
       if (run.current !== myRun) return
+      myRun.busy = false
+      setBusy(false)
+      setVerdict({ kind: 'idle' })
       if (index === protocol.steps.length - 1) return finish()
       setIndex(index + 1)
       say(protocol.steps[index + 1].say)
@@ -118,9 +235,10 @@ export default function App() {
       if (myRun.strikes[step.id] >= MAX_STRIKES) {
         setPhase('help')
         setVerdict({ kind: 'help', title: 'Get help', reason: r.reason })
+        post('earth', `ALERT\nTwo failed checks on "${step.title}". Crew told to stop and get help.`, 'fix')
         say(protocol.get_help)
       } else {
-        setVerdict({ kind: 'fix', title: 'Fix', reason: r.reason })
+        setVerdict({ kind: 'fix', title: 'Fix', reason: `${r.reason}${secs ? ` · AI ${secs}` : ''}` })
         say(step.fix)
       }
       return
@@ -132,83 +250,100 @@ export default function App() {
 
   function finish() {
     if (!protocol) return
-    setPhase('done')
     const at = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
     const n = protocol.steps.length
     const fixes = run.current.fixes
-    setVerdict({ kind: 'done', title: 'Complete' })
-    setSummary(`Tourniquet on at ${at}. ${n} of ${n} steps checked, ${fixes} correction${fixes === 1 ? '' : 's'}.`)
-    const earthLine = earth.running ? ` Earth's reply is still ${earth.leftInWords()} away.` : ''
-    say(`${protocol.done.say}${earthLine}`)
+    const line = `Tourniquet on at ${at}. ${n} of ${n} checks passed, ${fixes} correction${fixes === 1 ? '' : 's'}.`
+    post('earth', `HAND-OFF REPORT\n${line}\nRequesting Earth's plan for next care.`, 'pass')
+    setPhase('done')
+    setSummary(line)
+    say(`${protocol.done.say} The full report reaches Earth in ${EARTH_ONE_WAY_MIN} minutes.`)
   }
 
   function onReset() {
     stopSpeech()
-    earth.reset()
     run.current = { id: crypto.randomUUID(), strikes: {}, fixes: 0, busy: false }
-    setPhase('idle')
+    setPhase('start')
+    setIntakeIndex(0)
+    setAnswers([])
+    setShownRows(0)
+    setConnectStartedAt(Date.now())
     setIndex(0)
     setBusy(false)
-    setLastMs(null)
     setChecks([])
     setSummary('')
+    setFeed([])
+    setFeedOpen(false)
     setVerdict({ kind: 'idle' })
-    setCaption(START_CAPTION)
+    setCaption('')
   }
 
-  const canCheck = !busy && (phase === 'idle' || phase === 'running')
+  const step = protocol?.steps[index]
+  const treatSteps = protocol?.steps.filter(s => s.phase === 'treat') ?? []
+  const stage =
+    phase === 'start' || phase === 'intake'
+      ? null
+      : phase === 'done'
+        ? 2
+        : step?.phase === 'assess'
+          ? 0
+          : 1
+  const stepLabel =
+    step?.phase === 'treat'
+      ? `Treat · step ${treatSteps.indexOf(step) + 1} of ${treatSteps.length} · ${step.title}`
+      : `Assess · ${step?.title ?? ''}`
 
   return (
-    <div className="grid h-full grid-rows-[auto_1fr_auto_auto]">
-      <Header health={health} reviewStatus={protocol?.review_status ?? ''} onToggleMars={toggleMars} />
+    <div className="grid h-full grid-rows-[auto_1fr]">
+      <TopBar
+        stage={stage}
+        health={health}
+        onToggleMars={toggleMars}
+        onReset={onReset}
+      />
 
-      <main className="grid min-h-0 grid-cols-[1fr_420px] gap-[18px] px-6 pt-[18px]">
-        <section className="relative min-h-0 overflow-hidden bg-black">
+      <div className="flex min-h-0">
+        <main className="relative min-h-0 flex-1 overflow-hidden bg-black">
           <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
-          {phase === 'idle' && verdict.kind === 'idle' && <StartScreen />}
+
           <VerdictBanner verdict={verdict} />
-          {phase === 'done' && <RunRecord checks={checks} summary={summary} />}
-          {health?.mode === 'local' && phase !== 'done' && <MarsHud />}
-        </section>
-        <aside className="flex min-h-0 flex-col gap-[18px] overflow-y-auto overscroll-contain">
-          <EarthPanel msLeft={earth.msLeft} lastMs={lastMs} local={lastLocal} />
-          {protocol && <StepPanel steps={protocol.steps} index={index} phase={phase} />}
-        </aside>
-      </main>
 
-      <div className="pt-[18px]">
-        <Caption text={caption} />
-      </div>
+          {phase === 'running' && (
+            <ActionCard label={stepLabel} text={caption}>
+              <BigButton onClick={onCheck} disabled={busy} className="px-10 text-2xl">
+                <Camera01 size={26} /> {busy ? 'Checking…' : 'Check'}
+              </BigButton>
+            </ActionCard>
+          )}
 
-      <div className="flex gap-[18px] px-6 pt-[18px] pb-6">
-        <OutlineButton onClick={onCallEarth} disabled={earth.running}>
-          <Signal01 size={24} /> Call Earth
-        </OutlineButton>
-        <OutlineButton onClick={onCheck} disabled={!canCheck} primary>
-          <Camera01 size={24} /> {busy ? 'Checking…' : 'Check my work'}
-        </OutlineButton>
-        <OutlineButton onClick={onReset}>
-          <RefreshCcw01 size={24} /> Reset
-        </OutlineButton>
+          {(phase === 'help' || phase === 'stopped') && <ActionCard label="Stop" text={caption} />}
+
+          {phase === 'done' && <Handoff summary={summary} uplinks={feed.filter(i => i.kind === 'earth')} checks={checks} />}
+
+          {!['start', 'intake'].includes(phase) && (
+            <>
+              <ChatButton count={feed.filter(i => i.kind === 'earth').length} onClick={() => setFeedOpen(o => !o)} />
+              <Feed items={feed} open={feedOpen} onClose={() => setFeedOpen(false)} />
+            </>
+          )}
+
+          {phase === 'intake' && protocol && (
+            <IntakePage
+              question={protocol.intake[intakeIndex].question}
+              options={protocol.intake[intakeIndex].options}
+              index={intakeIndex}
+              total={protocol.intake.length}
+              answers={answers}
+              onAnswer={onAnswer}
+            />
+          )}
+
+          {phase === 'start' && (
+            <StartPage rows={rows} shown={shownRows} status={connectVerdict} ready={startReady} onStart={onStart} />
+          )}
+        </main>
+
       </div>
     </div>
-  )
-}
-
-function OutlineButton({
-  primary,
-  className,
-  ...props
-}: React.ComponentProps<typeof Button> & { primary?: boolean }) {
-  return (
-    <Button
-      variant="outline"
-      className={cn(
-        'h-16 gap-3 rounded-(--radius) border-foreground bg-transparent px-7 text-lg font-bold tracking-[0.1em] uppercase duration-150 ease-(--ease-out-strong) hover:bg-foreground/10 active:scale-[0.97] focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground focus-visible:outline-solid disabled:border-faint disabled:opacity-100 disabled:text-faint motion-reduce:transition-none',
-        primary && 'flex-1 border-2 text-2xl',
-        className,
-      )}
-      {...props}
-    />
   )
 }

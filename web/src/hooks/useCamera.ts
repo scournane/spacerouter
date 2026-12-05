@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 export function useCamera() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const [error, setError] = useState<string | null>(null)
+  const [ready, setReady] = useState(false)
 
   useEffect(() => {
     let stream: MediaStream | null = null
@@ -19,7 +20,14 @@ export function useCamera() {
         }
       })
       .catch(e => setError((e as Error).message))
+    const video = videoRef.current
+    const onPlaying = () => {
+      setReady(true)
+      setError(null)
+    }
+    video?.addEventListener('playing', onPlaying)
     return () => {
+      video?.removeEventListener('playing', onPlaying)
       cancelled = true
       stream?.getTracks().forEach(t => t.stop())
     }
@@ -37,5 +45,5 @@ export function useCamera() {
     return canvas.toDataURL('image/jpeg', 0.85)
   }
 
-  return { videoRef, error, grabFrame }
+  return { videoRef, error, ready, grabFrame }
 }

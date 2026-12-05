@@ -1,5 +1,6 @@
 export type Step = {
   id: string
+  phase: 'assess' | 'treat'
   title: string
   say: string
   question: string
@@ -10,6 +11,8 @@ export type Step = {
 export type Protocol = {
   title: string
   review_status: string
+  intake: { id: string; question: string; options: { label: string; stop?: boolean }[] }[]
+  intake_stop: string
   steps: Step[]
   done: { say: string; after_care: string[] }
   get_help: string
@@ -27,6 +30,7 @@ export type CheckResult = {
   ms: number | null
   model?: string
   mode?: 'cloud' | 'local'
+  point?: [number, number] | null
 }
 
 export type Health = {
@@ -34,14 +38,21 @@ export type Health = {
   model: string
   problem: string | null
   mode?: 'cloud' | 'local' | 'none'
+  link_up?: boolean | null
+  local_ready?: boolean | null
   mars_switch?: boolean
   local_model?: string
 }
 
-export type Phase = 'idle' | 'running' | 'help' | 'done'
+export type Phase = 'start' | 'intake' | 'running' | 'help' | 'stopped' | 'done'
 
 export type VerdictKind = 'idle' | 'checking' | 'pass' | 'fix' | 'unsure' | 'help' | 'done'
 
 export type Verdict = { kind: VerdictKind; title?: string; reason?: string }
 
 export type RunCheck = { stepTitle: string; answer: Answer; reason: string; image: string | null; at: string }
+
+export type Tone = 'info' | 'pass' | 'fix' | 'unsure'
+
+// One line in the live feed: what the AI said, what the crew did, or an update sent to Earth.
+export type FeedItem = { id: number; kind: 'ai' | 'crew' | 'earth'; text: string; at: number; tone: Tone; image?: string | null; point?: [number, number] | null }
