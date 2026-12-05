@@ -1,3 +1,5 @@
+import type { ColorSpec } from '@/lib/track'
+
 export type Step = {
   id: string
   phase: 'assess' | 'treat'
@@ -23,12 +25,16 @@ export type VisualLabels = {
 export type Protocol = {
   title: string
   review_status: string
+  // colors: what the live tracker looks for (see lib/track.ts). hand: null turns the glove marks off.
+  setup: { colors: { wound: ColorSpec; hand?: ColorSpec | null } }
   intake: { id: string; question: string; options: { label: string; stop?: boolean }[] }[]
   intake_stop: string
   steps: Step[]
   done: { say: string; after_care: string[] }
   get_help: string
   cant_tell: string
+  // Words drawn over the camera. timer_step: the step whose pass starts the tourniquet timer.
+  overlay: { timer_step: string; timer: string; applied_at: string; wound: string; hand: string; frame_hint: string }
   visual?: VisualLabels
 }
 
@@ -44,6 +50,7 @@ export type CheckResult = {
   model?: string
   mode?: 'cloud' | 'local'
   point?: [number, number] | null
+  box?: [number, number, number, number] | null
 }
 
 export type Health = {
@@ -72,11 +79,14 @@ export type Phase = 'start' | 'intake' | 'running' | 'help' | 'stopped' | 'done'
 
 export type VerdictKind = 'idle' | 'checking' | 'pass' | 'fix' | 'unsure' | 'help' | 'done'
 
-export type Verdict = { kind: VerdictKind; title?: string; reason?: string }
+// Where the AI looked, as fractions of the uploaded frame: a point and, if known, a box [x1, y1, x2, y2] around it.
+export type Spot = { point?: [number, number] | null; box?: [number, number, number, number] | null }
+
+export type Verdict = { kind: VerdictKind; title?: string; reason?: string } & Spot
 
 export type RunCheck = { stepTitle: string; answer: Answer; reason: string; image: string | null; at: string }
 
 export type Tone = 'info' | 'pass' | 'fix' | 'unsure'
 
 // One line in the live feed: what the AI said, what the crew did, or an update sent to Earth.
-export type FeedItem = { id: number; kind: 'ai' | 'crew' | 'earth'; text: string; at: number; tone: Tone; image?: string | null; point?: [number, number] | null; stepId?: string }
+export type FeedItem = { id: number; kind: 'ai' | 'crew' | 'earth'; text: string; at: number; tone: Tone; image?: string | null; stepId?: string } & Spot

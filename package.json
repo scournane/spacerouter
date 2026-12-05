@@ -10,6 +10,7 @@
     "build": "npm --prefix web run build",
     "start": "node --env-file-if-exists=.env server/server.js",
     "dev": "npm --prefix web run dev",
+    "test": "npm --prefix web test",
     "models": "node --env-file-if-exists=.env scripts/models.js",
     "eval": "node --env-file-if-exists=.env scripts/eval.js"
   }
