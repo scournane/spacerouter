@@ -1,0 +1,78 @@
+// Tiny server: serves public/, exposes the protocol, proxies checks to the model.
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { askStep, config, configProblem } from './model.js';
+import { logCheck } from './log.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PUBLIC = path.join(ROOT, 'public');
+const PROTOCOL = path.join(ROOT, 'protocol', 'tourniquet.json');
+const PORT = Number(process.env.PORT || 3000);
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
+
+// Re-read on every request so protocol edits apply without a restart.
+const loadProtocol = async () => JSON.parse(await fs.readFile(PROTOCOL, 'utf8'));
+
+function send(res, status, obj) {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(obj));
+}
+
+async function readBody(req) {
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
+// API contract: POST /api/check {stepId, image: dataURL, runId}
+//   -> {check_id, step_id, answer: "yes"|"no"|"cant_tell", reason, seen, ms, model}
+async function handleCheck(req, res) {
+  const { stepId, image, runId } = await readBody(req);
+  const protocol = await loadProtocol();
+  const step = protocol.steps.find(s => s.id === stepId);
+  if (!step) return send(res, 400, { error: `unknown step ${stepId}` });
+  const b64 = String(image || '').replace(/^data:image\/\w+;base64,/, '');
+  if (!b64) return send(res, 400, { error: 'no image' });
+
+  const r = await askStep(protocol, step, b64);
+  const out = {
+    check_id: new Date().toISOString().replace(/[:.]/g, '-'),
+    step_id: step.id, answer: r.answer, reason: r.reason, seen: r.seen, ms: r.ms, model: config.model,
+  };
+  console.log(`[check] ${step.id} -> ${r.answer} ${r.ms}ms | ${r.seen || r.reason}`);
+  await logCheck(ROOT, { ...out, run_id: runId || null, question: step.question }, b64)
+    .catch(err => console.error('[log]', err.message));
+  send(res, 200, out);
+}
+
+async function serveStatic(req, res) {
+  const url = new URL(req.url, 'http://x');
+  const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+  const file = path.join(PUBLIC, path.normalize(rel));
+  if (!file.startsWith(PUBLIC)) return send(res, 403, { error: 'forbidden' });
+  try {
+    const data = await fs.readFile(file);
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+    res.end(data);
+  } catch {
+    send(res, 404, { error: 'not found' });
+  }
+}
+
+http.createServer(async (req, res) => {
+  try {
+    if (req.method === 'POST' && req.url === '/api/check') return await handleCheck(req, res);
+    if (req.url === '/api/protocol') return send(res, 200, await loadProtocol());
+    if (req.url === '/api/health') return send(res, 200, { provider: config.provider, model: config.model, problem: configProblem() });
+    return await serveStatic(req, res);
+  } catch (err) {
+    console.error('[server]', err);
+    send(res, 500, { error: err.message });
+  }
+}).listen(PORT, () => {
+  console.log(`Flight Surgeon on http://localhost:${PORT}  provider=${config.provider} model=${config.model || '(unset)'}`);
+  const p = configProblem();
+  if (p) console.warn(`  ! ${p}`);
+});
