@@ -397,8 +397,9 @@ export default function App() {
     {
       icon: CONNECT_ICONS.local,
       label: 'On-device AI',
-      state: localRow,
-      detail: localRow === 'ok' ? `Ready · ${health?.local_model}` : localRow === 'checking' ? 'Loading…' : 'Not running',
+      // With the cloud up, the laptop model is only a backup, so a stopped one reads as standby.
+      state: localRow === 'fail' && cloudRow === 'ok' ? ('ok' as CheckState) : localRow,
+      detail: localRow === 'ok' ? `Ready · ${health?.local_model}` : localRow === 'checking' ? 'Loading…' : cloudRow === 'ok' ? 'Standby' : 'Not running',
     },
     { icon: CONNECT_ICONS.earth, label: 'Earth link', state: 'ok' as CheckState, detail: 'Connected' },
   ]
