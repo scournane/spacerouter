@@ -32,11 +32,13 @@ You need Node.js 22 or later.
    the key privately. Never commit it.
 2. Run `npm run setup` once to install the frontend's packages.
 3. Run `npm run models` to list the models your key can use, and pick one that accepts images.
-4. Run `npm run build`, then `npm start`, and open http://localhost:3000. The camera only works
-   on localhost or HTTPS.
+4. Run `npm run build`, then `npm start`, and open http://localhost:3000. That's the landing
+   page; the app itself is at http://localhost:3000/demo. The camera only works on localhost or
+   HTTPS.
 
 While working on the frontend, keep `npm start` running and run `npm run dev` in a second
-terminal. It serves the app at http://localhost:5173 and reloads as you edit.
+terminal. It serves the landing at http://localhost:5173 and the app at
+http://localhost:5173/demo, and reloads as you edit.
 
 To check accuracy, put labeled photos in `eval/<step>/yes/` and `eval/<step>/no/` and run
 `npm run eval`.
@@ -49,7 +51,8 @@ To check accuracy, put labeled photos in `eval/<step>/yes/` and `eval/<step>/no/
 | `scripts/` | Accuracy eval and model listing |
 | `protocol/tourniquet.json` | Steps, questions and spoken lines |
 | `web/` | The frontend: React, Tailwind, shadcn/ui components, Untitled UI icons |
-| `web/src/App.tsx` | The step-by-step flow |
+| `web/src/App.tsx` | The step-by-step flow (served at `/demo`) |
+| `web/landing.html`, `web/src/landing/` | The landing page at `/`: scroll story, 3D Mars, routing diagram |
 | `web/src/components/` | The screen's panels and shadcn components |
 
 The response from `POST /api/check` is shared by the frontend and backend, so add fields to it
@@ -72,6 +75,11 @@ Then open a pull request on GitHub and merge it once the app still runs. Feature
 3:30 pm. After that, only fixes to the demo go in.
 
 ## Status
+
+`/` is a scroll-driven landing page: a 3D Mars drawn in code (three.js, no image files, works
+offline) turns as you scroll, and a diagram shows where each check goes as the link drops (cloud
+model, then the laptop model, with everything queued for Earth). A bar at the top tracks scroll
+and turns into a green **View demo** link at the end. The app is at `/demo`.
 
 The app runs as one flow: a start page with a systems check (camera, network, cloud AI,
 on-device AI, Earth link), a short intake survey, then the camera page for Assess and Treat,

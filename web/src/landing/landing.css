@@ -1,0 +1,19 @@
+/* Landing-only rules. Everything else comes from the theme in ../index.css. */
+html {
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+.landing-mars {
+  opacity: 1;
+}
+/* On narrow screens Mars sits above and behind the text, dimmed so the type stays readable. */
+@media (max-width: 899px) {
+  .landing-mars {
+    opacity: 0.45;
+  }
+}
