@@ -14,8 +14,8 @@ import {
   StartPage,
   StepCard,
   TextButton,
+  type CardStatus,
   TopBar,
-  VerdictBanner,
   type CheckState,
 } from '@/components/Panels'
 import { useCamera } from '@/hooks/useCamera'
@@ -26,6 +26,7 @@ import { findBlobs, sampleVideo, snapToBlob } from '@/lib/track'
 import type { FeedItem, Health, Phase, Protocol, RunCheck, Spot, Tone, Verdict } from '@/types'
 
 const MAX_STRIKES = 2
+const PASS_MS = 1500
 const VERDICT_WORD = { yes: 'Pass', no: 'Fix', cant_tell: "Can't tell" } as const
 
 // Intake answers as one short line for Earth: "A crewmate, heavy bleeding from an arm or leg, left arm, just now."
@@ -381,7 +382,8 @@ export default function App() {
         patch(id, () => ({ appliedAt: at }))
       }
       patch(id, () => ({ verdict: { kind: 'pass', title: 'Pass', reason: r.reason || step.pass, ...spot } }))
-      await tell(id, step.pass)
+      // The card shows the pass line at least briefly, even if speech is off or quick.
+      await Promise.all([tell(id, step.pass), new Promise(r => setTimeout(r, PASS_MS))])
       if (!live.current.has(id)) return
       t.busy = false
       patch(id, () => ({ busy: false, verdict: { kind: 'idle' } }))
@@ -475,9 +477,19 @@ export default function App() {
   }
 
   const step = proto?.steps[index]
-  // After a fix or a can't-tell, the card shows the correction in place of the instruction.
-  // It comes from the verdict, not the last thing said, so an answer in the chat never lands here.
-  const correction = verdict.kind === 'fix' ? step?.fix : verdict.kind === 'unsure' ? proto?.cant_tell : undefined
+  // After a check, the card shows the verdict's line from the protocol in place of the instruction:
+  // the pass line, the correction, or "can't see". It comes from the verdict, not the last thing
+  // said, so an answer in the chat never lands here.
+  const status: CardStatus | undefined =
+    !step || !proto
+      ? undefined
+      : verdict.kind === 'pass'
+        ? { tone: 'pass', word: 'Pass', text: step.pass }
+        : verdict.kind === 'fix'
+          ? { tone: 'fix', word: 'Fix', text: step.fix }
+          : verdict.kind === 'unsure'
+            ? { tone: 'unsure', word: "Can't tell", text: proto.cant_tell }
+            : undefined
   const failed = verdict.kind === 'fix' || verdict.kind === 'unsure'
   // The 3D how-to mirrors to the injured arm from the intake; a leg or no answer shows a left arm.
   const where = answers.find(a => a.question === protocol?.intake.find(q => q.id === 'where')?.question)?.answer ?? ''
@@ -515,19 +527,16 @@ export default function App() {
           {/* The tourniquet has the live tracker's own hints; a custom injury gets this frame instead. */}
           {phase === 'running' && verdict.kind === 'idle' && current.custom && <FramingGuide show={step?.show} right={feedOpen ? 'calc(420px + 10%)' : '10%'} />}
 
-          <VerdictBanner verdict={verdict} right={feedOpen ? 'right-[444px]' : 'right-[180px]'} top={appliedAt !== null ? 'top-20' : 'top-6'} />
-
           {phase === 'running' && proto && (
             <StepCard
               steps={proto.steps}
               badge={current.custom ? 'AI-written · not reviewed' : undefined}
               index={index}
-              correction={correction}
-              correctionTone={verdict.kind === 'unsure' ? 'unsure' : 'fix'}
+              status={status}
               speaking={speaking}
               onRepeat={() => {
                 unlockSpeech()
-                if (step) speak(correction ? `${correction} ${step.say}` : step.say)
+                if (step) speak(failed && status ? `${status.text} ${step.say}` : step.say)
               }}
               onStopSpeaking={stopSpeech}
               right={feedOpen ? 'right-[444px]' : 'right-6'}
