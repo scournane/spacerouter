@@ -3,7 +3,7 @@
 // story (Mars, the ship, the ship-to-Earth link, the routing view); Mars turns as you scroll.
 // Colors, radius and font come from the app's theme tokens (web/src/index.css).
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, ArrowRight, Camera01, CheckCircle, ChevronDown, MessageChatSquare, PlayCircle } from '@untitledui/icons'
+import { ArrowRight, Camera01, CheckCircle, ChevronDown, MessageChatSquare, PlayCircle } from '@untitledui/icons'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { EarthLink } from './EarthLink'
@@ -25,7 +25,7 @@ const CARDS: { icon: typeof Camera01; title: ReactNode; text: string }[] = [
     ),
     text: 'Pass moves you on. Fix says exactly what to change.',
   },
-  { icon: AlertTriangle, title: 'Stuck? Get help', text: 'If a step fails twice, SpaceRouter tells you to stop and get help.' },
+  { icon: MessageChatSquare, title: 'Ask anytime', text: 'Ask the coach out loud or in the chat, hands still on the injury.' },
 ]
 
 const STATES: { id: LinkState; name: string; text: string }[] = [
