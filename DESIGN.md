@@ -57,8 +57,8 @@ their meaning everywhere:
 
 ## Motion
 
-- One thin line sweeps along the "Sending to Earth" bar while a message is in transit. It stops at
-  "Received on Earth" and is off with reduced motion.
+- The "Sending to Earth" bar fills white as the message travels, and a fainter fill keeps filling the
+  rest of the bar while it is in transit. It stops at "Received on Earth" and is off with reduced motion.
 - The mic and voice button pulse while listening, and "Thinking…" pulses while the coach answers.
 
 ## Icons

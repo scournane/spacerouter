@@ -56,17 +56,20 @@ function Shot({ src, spot, tone }: { src: string; spot: Spot; tone: FeedItem['to
 
 const RING_COLOR = { info: 'border-foreground', pass: 'border-pass', fix: 'border-fix', unsure: 'border-unsure' } as const
 
-// The bar beside "Sending to Earth": progress over the trip, and one thin line running out along it
-// while the message is in transit. All cards sweep in step. No sweep with reduced motion.
+// The bar beside "Sending to Earth": a white fill for how far the message has travelled, and a
+// fainter fill that keeps filling the rest of the bar while it is in transit. All cards move in
+// step. No animation with reduced motion.
 function Transmit({ progress }: { progress: number }) {
   const [delay] = useState(() => -(Date.now() % SWEEP_MS))
+  const done = `${progress * 100}%`
   return (
-    <span className="relative h-3.5 w-20 shrink-0 overflow-hidden" aria-hidden>
-      <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-border">
-        <span className="block h-full bg-muted-foreground transition-[width] duration-1000" style={{ width: `${progress * 100}%` }} />
-      </span>
-      <span className="absolute inset-0 motion-reduce:hidden" style={{ animation: `uplink-sweep ${SWEEP_MS}ms ease-in ${delay}ms infinite` }}>
-        <span className="absolute inset-y-0 right-0 w-0.5 bg-foreground" />
+    <span className="relative h-1 w-20 shrink-0 overflow-hidden rounded-full bg-border" aria-hidden>
+      <span className="absolute inset-y-0 left-0 bg-foreground transition-[width] duration-1000" style={{ width: done }} />
+      <span className="absolute inset-y-0 right-0 motion-reduce:hidden" style={{ left: done }}>
+        <span
+          className="block h-full origin-left bg-foreground/40"
+          style={{ animation: `uplink-fill ${SWEEP_MS}ms ease-out ${delay}ms infinite` }}
+        />
       </span>
     </span>
   )
