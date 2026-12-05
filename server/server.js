@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { askStep, config, configProblem, cloudProblem } from './model.js';
+import { askStep, askQuestion, config, configProblem, cloudProblem } from './model.js';
 import { logCheck } from './log.js';
 import * as offline from './offline.js';
 
@@ -50,6 +50,20 @@ async function handleCheck(req, res) {
   send(res, 200, out);
 }
 
+// Type to the coach: POST /api/ask {stepId (null once every step passed), question, runId}
+//   -> {answer, grounded, error, ms, model, mode, fell_back}
+// grounded=false means the protocol didn't cover it (the fixed out-of-scope line) or it failed.
+async function handleAsk(req, res) {
+  const { stepId, question, runId } = await readBody(req);
+  const q = String(question || '').trim().slice(0, 300);
+  if (!q) return send(res, 400, { error: 'no question' });
+  const protocol = await loadProtocol();
+  const step = protocol.steps.find(s => s.id === stepId) || null;
+  const r = await askQuestion(protocol, step, q);
+  console.log(`[ask] ${step?.id ?? 'done'} ${r.ms}ms ${r.mode}${r.fell_back ? ' (fell back)' : ''} run=${runId || '-'} | ${q} -> ${r.answer}`);
+  send(res, 200, r);
+}
+
 async function serveStatic(req, res) {
   const url = new URL(req.url, 'http://x');
   const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
@@ -67,6 +81,7 @@ async function serveStatic(req, res) {
 http.createServer(async (req, res) => {
   try {
     if (req.method === 'POST' && req.url === '/api/check') return await handleCheck(req, res);
+    if (req.method === 'POST' && req.url === '/api/ask') return await handleAsk(req, res);
     if (req.url === '/api/protocol') return send(res, 200, await loadProtocol());
     if (req.method === 'POST' && req.url === '/api/mars') {
       offline.setMars((await readBody(req)).on);

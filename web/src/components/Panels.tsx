@@ -1,4 +1,6 @@
-import { AlertTriangle, Check, CheckCircle, CheckVerified01, CpuChip01, HelpCircle, Signal01, XCircle } from '@untitledui/icons'
+import { useState } from 'react'
+import { AlertTriangle, Check, CheckCircle, CheckVerified01, CpuChip01, HelpCircle, Send01, Signal01, XCircle } from '@untitledui/icons'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { Health, Phase, RunCheck, Step, Verdict } from '@/types'
 
@@ -60,13 +62,13 @@ function clock(ms: number) {
 // The number leads; what it counts down to reads as a sentence under it, not a label over it.
 export function EarthPanel({ msLeft, lastMs, local }: { msLeft: number | null; lastMs: number | null; local: boolean }) {
   return (
-    <Outline className={cn('p-5', msLeft !== null && 'border-foreground')}>
-      <div className="text-6xl leading-none font-semibold tabular-nums">{msLeft === null ? '--:--' : clock(msLeft)}</div>
-      <div className="mt-3 flex items-center gap-2 text-lg text-muted-foreground">
+    <Outline className={cn('p-5 short:p-4', msLeft !== null && 'border-foreground')}>
+      <div className="text-6xl leading-none font-semibold tabular-nums short:text-5xl">{msLeft === null ? '--:--' : clock(msLeft)}</div>
+      <div className="mt-3 flex items-center gap-2 text-lg text-muted-foreground short:mt-2">
         <Signal01 size={16} className="shrink-0" />
         {msLeft === null ? 'Earth not called yet' : msLeft > 0 ? 'until a doctor on Earth replies' : "Earth's reply is due"}
       </div>
-      <div className="mt-5 flex min-h-7 items-center gap-2 border-t pt-4 text-lg">
+      <div className="mt-5 flex min-h-7 items-center gap-2 border-t pt-4 text-lg short:mt-3 short:pt-3">
         {lastMs !== null && (
           <>
             <span className="label text-muted-foreground">AI coach</span>
@@ -83,7 +85,7 @@ export function StepPanel({ steps, index, phase }: { steps: Step[]; index: numbe
   const done = phase === 'done'
   const position = done ? steps.length : index + 1
   return (
-    <Outline className="p-5">
+    <Outline className="p-5 short:p-4">
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="text-3xl font-semibold text-balance">{done ? 'All steps checked' : steps[index]?.title}</h2>
         <span className="shrink-0 text-lg text-muted-foreground tabular-nums">
@@ -95,7 +97,7 @@ export function StepPanel({ steps, index, phase }: { steps: Step[]; index: numbe
           </span>
         </span>
       </div>
-      <ol className="mt-4 space-y-2 text-lg">
+      <ol className="mt-4 space-y-2 text-lg short:mt-2 short:space-y-1">
         {steps.map((s, i) => {
           const isDone = done || i < index
           return (
@@ -227,6 +229,56 @@ export function Caption({ text }: { text: string }) {
       <p role="status" aria-live="polite">
         {text}
       </p>
+    </Outline>
+  )
+}
+
+// Type to the coach. Answers come back as the caption (and are spoken), so this panel only
+// holds the box and echoes what was asked. Empty submits are ignored; the button only disables
+// while a question is in flight.
+export function AskPanel({ onAsk, asking, asked }: { onAsk: (q: string) => void; asking: boolean; asked: string | null }) {
+  const [text, setText] = useState('')
+  function submit(e: React.FormEvent) {
+    e.preventDefault()
+    const q = text.trim()
+    if (!q || asking) return
+    onAsk(q)
+    setText('')
+  }
+  return (
+    <Outline className="p-5 short:p-4">
+      <form onSubmit={submit}>
+        <label htmlFor="ask-coach" className="label text-muted-foreground">
+          Ask the coach
+        </label>
+        <div className="mt-3 flex gap-3 short:mt-2">
+          <input
+            id="ask-coach"
+            name="question"
+            type="text"
+            autoComplete="off"
+            enterKeyHint="send"
+            maxLength={300}
+            value={text}
+            onChange={e => setText(e.target.value)}
+            placeholder="How tight should the strap be…"
+            className="h-12 short:h-11 min-w-0 flex-1 rounded-(--radius) border border-input bg-transparent px-4 text-lg text-foreground transition-[border-color] duration-150 placeholder:text-muted-foreground hover:border-muted-foreground focus-visible:border-foreground focus-visible:outline-none"
+          />
+          <Button
+            type="submit"
+            variant="outline"
+            disabled={asking}
+            className="h-12 short:h-11 gap-2 rounded-(--radius) border-foreground bg-transparent px-4 text-base font-bold tracking-[0.1em] uppercase duration-150 ease-(--ease-out-strong) hover:bg-foreground/10 active:scale-[0.97] focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground focus-visible:outline-solid disabled:border-faint disabled:opacity-100 disabled:text-faint motion-reduce:transition-none"
+          >
+            <Send01 size={20} /> {asking ? 'Asking…' : 'Ask'}
+          </Button>
+        </div>
+      </form>
+      {asked && (
+        <p className="mt-3 truncate text-muted-foreground short:mt-2" title={asked}>
+          You asked: “{asked}”
+        </p>
+      )}
     </Outline>
   )
 }

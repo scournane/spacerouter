@@ -36,6 +36,17 @@ export type Health = {
   mode?: 'cloud' | 'local' | 'none'
   mars_switch?: boolean
   local_model?: string
+  local_chat_model?: string
+}
+
+// POST /api/ask: a typed question, answered from the protocol only.
+export type AskResult = {
+  answer: string
+  grounded: boolean
+  error: boolean
+  ms: number | null
+  model?: string
+  mode?: 'cloud' | 'local'
 }
 
 export type Phase = 'idle' | 'running' | 'help' | 'done'

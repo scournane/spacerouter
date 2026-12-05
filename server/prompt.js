@@ -35,3 +35,37 @@ export function parseAnswer(text) {
     return { answer: 'cant_tell', reason: 'Model reply was not valid JSON', seen: '' };
   }
 }
+
+// Typed questions ("type to the coach"). The answer may only restate the protocol; anything
+// it doesn't cover gets the fixed out-of-scope line, so the model never invents medical steps.
+export const OUT_OF_SCOPE = "That's outside this training step. Ask the flight surgeon on Earth.";
+
+export function buildAskPrompt(protocol, step) {
+  const steps = protocol.steps
+    .map((s, i) => `${i + 1}. ${s.title}. Do: ${s.say} If it's wrong: ${s.fix}`)
+    .join('\n');
+  return [
+    'You are the coach in a hands-on TRAINING simulation (not clinical care).',
+    'A trainee is practising on a PROP ARM: ' + protocol.setup.prop,
+    'Wound: ' + protocol.setup.wound + ' Tourniquet: ' + protocol.setup.tourniquet,
+    '',
+    "Answer the trainee's typed question using ONLY the protocol below. Add no facts it does not state.",
+    'Never give doses, times, medications, or steps that are not in it.',
+    `If the protocol does not answer the question, reply with exactly: ${OUT_OF_SCOPE}`,
+    'Reply in one or two short sentences of plain words that sound natural read aloud. No lists, no markdown.',
+    '',
+    'PROTOCOL',
+    steps,
+    'When every step passes: ' + protocol.done.say,
+    '',
+    step ? `The trainee is on the step "${step.title}".` : 'The trainee has finished every step.',
+  ].join('\n');
+}
+
+export function cleanReply(text) {
+  return String(text || '')
+    .replace(/<think>[\s\S]*?<\/think>/g, '')
+    .replace(/[*_#`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}

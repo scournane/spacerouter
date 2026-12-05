@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Camera01, RefreshCcw01, Signal01 } from '@untitledui/icons'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { Caption, EarthPanel, Header, MarsHud, RunRecord, StartScreen, StepPanel, VerdictBanner } from '@/components/Panels'
+import { AskPanel, Caption, EarthPanel, Header, MarsHud, RunRecord, StartScreen, StepPanel, VerdictBanner } from '@/components/Panels'
 import { useCamera } from '@/hooks/useCamera'
 import { useEarth } from '@/hooks/useEarth'
-import { getHealth, getProtocol, postCheck, setMars } from '@/lib/api'
+import { getHealth, getProtocol, postAsk, postCheck, setMars } from '@/lib/api'
 import { speak, stopSpeech, unlockSpeech } from '@/lib/speech'
 import type { Health, Phase, Protocol, RunCheck, Verdict } from '@/types'
 
@@ -25,6 +25,8 @@ export default function App() {
   const [lastLocal, setLastLocal] = useState(false)
   const [checks, setChecks] = useState<RunCheck[]>([])
   const [summary, setSummary] = useState('')
+  const [asking, setAsking] = useState(false)
+  const [asked, setAsked] = useState<string | null>(null)
 
   // Per-run bookkeeping. Reset swaps in a new object, so a check that was in flight
   // when Reset was pressed sees a different run and drops its result.
@@ -52,6 +54,9 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Typing an "m" into the coach box must not flip Mars mode.
+      const el = e.target as HTMLElement | null
+      if (el?.closest('input, textarea, [contenteditable="true"]') || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key === 'm' || e.key === 'M') toggleMars()
     }
     document.addEventListener('keydown', onKey)
@@ -65,6 +70,29 @@ export default function App() {
   function say(text: string) {
     setCaption(text)
     return speak(text)
+  }
+
+  // Type to the coach. The server answers from the protocol only (or says it's out of scope),
+  // on the cloud model or, in Mars mode, the laptop model. The answer is captioned and spoken.
+  async function onAsk(question: string) {
+    unlockSpeech()
+    if (!protocol || asking) return
+    const myRun = run.current
+    const stepId = phase === 'done' ? null : (protocol.steps[index]?.id ?? null)
+    setAsking(true)
+    setAsked(question)
+    const r = await postAsk(stepId, question, myRun.id)
+    if (run.current !== myRun) return
+    setAsking(false)
+    if (r.ms !== null) {
+      setLastMs(r.ms)
+      setLastLocal(r.mode === 'local')
+    }
+    if (r.error) {
+      setCaption(r.answer)
+      return
+    }
+    say(r.answer)
   }
 
   function onCallEarth() {
@@ -154,6 +182,8 @@ export default function App() {
     setSummary('')
     setVerdict({ kind: 'idle' })
     setCaption(START_CAPTION)
+    setAsking(false)
+    setAsked(null)
   }
 
   const canCheck = !busy && (phase === 'idle' || phase === 'running')
@@ -170,9 +200,10 @@ export default function App() {
           {phase === 'done' && <RunRecord checks={checks} summary={summary} />}
           {health?.mode === 'local' && phase !== 'done' && <MarsHud />}
         </section>
-        <aside className="flex min-h-0 flex-col gap-[18px] overflow-y-auto overscroll-contain">
+        <aside className="flex min-h-0 flex-col gap-[18px] overflow-y-auto overscroll-contain short:gap-3">
           <EarthPanel msLeft={earth.msLeft} lastMs={lastMs} local={lastLocal} />
           {protocol && <StepPanel steps={protocol.steps} index={index} phase={phase} />}
+          <AskPanel onAsk={onAsk} asking={asking} asked={asked} />
         </aside>
       </main>
 
