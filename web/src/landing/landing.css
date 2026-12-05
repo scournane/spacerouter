@@ -8,12 +8,12 @@ html {
   }
 }
 
-.landing-mars {
+.landing-scene {
   opacity: 1;
 }
-/* On narrow screens Mars sits above and behind the text, dimmed so the type stays readable. */
+/* On narrow screens the visuals sit above and behind the text, dimmed so the type stays readable. */
 @media (max-width: 899px) {
-  .landing-mars {
+  .landing-scene {
     opacity: 0.45;
   }
 }

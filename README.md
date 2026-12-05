@@ -52,7 +52,7 @@ To check accuracy, put labeled photos in `eval/<step>/yes/` and `eval/<step>/no/
 | `protocol/tourniquet.json` | Steps, questions and spoken lines |
 | `web/` | The frontend: React, Tailwind, shadcn/ui components, Untitled UI icons |
 | `web/src/App.tsx` | The step-by-step flow (served at `/demo`) |
-| `web/landing.html`, `web/src/landing/` | The landing page at `/`: scroll story, 3D Mars, routing diagram |
+| `web/landing.html`, `web/src/landing/` | The landing page at `/`: scroll story, 3D Mars and ship, Earth link, routing diagram |
 | `web/src/components/` | The screen's panels and shadcn components |
 
 The response from `POST /api/check` is shared by the frontend and backend, so add fields to it
@@ -76,10 +76,12 @@ Then open a pull request on GitHub and merge it once the app still runs. Feature
 
 ## Status
 
-`/` is a scroll-driven landing page: a 3D Mars drawn in code (three.js, no image files, works
-offline) turns as you scroll, and a diagram shows where each check goes as the link drops (cloud
-model, then the laptop model, with everything queued for Earth). A bar at the top tracks scroll
-and turns into a green **View demo** link at the end. The app is at `/demo`.
+`/` is the SpaceRouter landing page, a scroll story in chapters: Mars (drawn in code with
+three.js, no image files, works offline), the crew's ship with how-it-works cards, the ship-to-Earth
+link with hand-off records travelling the 20-minute path, the routing diagram (cloud model, local
+model) as the link drops, and a 16:9 slot for product footage. The visuals crossfade between
+chapters. A bar at the top tracks scroll and turns into a green **View demo** link at the end.
+The app is at `/demo`.
 
 Several injuries can run at once: a sidebar lists each one (where, who, which step, last message), **+** starts a new one at intake, and each keeps its own steps, checks and chat. Reset only restarts the one on screen.
 
