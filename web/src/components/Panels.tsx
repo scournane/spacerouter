@@ -23,15 +23,11 @@ import { cn } from '@/lib/utils'
 import { EARTH_ONE_WAY_MS } from '@/lib/earth'
 import type { FeedItem, Health, RunCheck, Step, Verdict } from '@/types'
 
-const PHASES = ['Assess', 'Treat', 'Hand off'] as const
-
 export function TopBar({
-  stage,
   health,
   onToggleMars,
   onReset,
 }: {
-  stage: number | null
   health: Health | null
   onToggleMars: () => void
   onReset: () => void
@@ -46,37 +42,7 @@ export function TopBar({
   }, [confirming])
   return (
     <header className="flex items-center gap-6 border-b px-6 py-3">
-      <span className="text-xl font-semibold">Flight Surgeon</span>
-
-      <ol className="flex items-center gap-3">
-        {PHASES.map((name, i) => {
-          const done = stage !== null && i < stage
-          const current = stage === i
-          return (
-            <li key={name} className="flex items-center gap-3">
-              {i > 0 && (
-                <span className="relative h-px w-10 overflow-hidden bg-border">
-                  <span
-                    className="absolute inset-y-0 left-0 bg-pass transition-[width] duration-700 ease-out"
-                    style={{ width: stage !== null && i <= stage ? '100%' : '0%' }}
-                  />
-                </span>
-              )}
-              <span
-                className={cn(
-                  'label flex items-center gap-1.5 transition-colors duration-500',
-                  done ? 'text-pass' : current ? 'text-foreground' : 'text-faint',
-                )}
-              >
-                {done && <CheckCircle size={14} />}
-                {name}
-              </span>
-            </li>
-          )
-        })}
-      </ol>
-
-      <span className="mr-auto" />
+      <span className="mr-auto text-xl font-semibold">Flight Surgeon</span>
 
       <button
         type="button"
@@ -269,13 +235,14 @@ export function BigButton({ className, variant = 'outline', ...props }: React.Co
   )
 }
 
-// The bottom card while treating: the plan (every step with its status), the instruction for
-// this step (it stays put), the coach's latest note under it, and the actions.
+// The bottom card while treating: what to do now. The step title with a thin bar for how far
+// along you are (one segment per step, any number of steps), the instruction, and the actions.
+// After a fix or a can't-tell, the correction takes the instruction's place in its status color.
 export function StepCard({
   steps,
   index,
-  note,
-  noteTone = 'info',
+  correction,
+  correctionTone = 'fix',
   speaking,
   onRepeat,
   onStopSpeaking,
@@ -284,8 +251,8 @@ export function StepCard({
 }: {
   steps: Step[]
   index: number
-  note?: string
-  noteTone?: 'info' | 'fix' | 'unsure'
+  correction?: string
+  correctionTone?: 'fix' | 'unsure'
   speaking: boolean
   onRepeat: () => void
   onStopSpeaking: () => void
@@ -293,61 +260,48 @@ export function StepCard({
   right?: string
 }) {
   const step = steps[index]
+  const headline = correction ?? step?.say
   return (
-    <div className={cn('absolute bottom-6 left-6 rounded-[24px] border border-border bg-background/90 px-7 pt-5 pb-6 backdrop-blur-xl transition-[right] duration-300 ease-(--ease-out-strong) motion-reduce:transition-none', right)}>
-      <ol className="flex flex-wrap items-center gap-2" aria-label="Steps">
-        {steps.map((s, i) => (
-          <li
-            key={s.id}
-            aria-current={i === index ? 'step' : undefined}
-            className={cn(
-              'flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium',
-              i < index ? 'text-pass' : i === index ? 'bg-foreground text-background' : 'text-faint',
-            )}
-          >
-            {i < index ? <CheckCircle size={16} /> : <span className="tabular-nums">{i + 1}</span>}
-            {s.title}
-          </li>
-        ))}
-      </ol>
-      <div className="mt-4 flex items-end gap-6">
-        <div className="min-w-0 flex-1">
-          <div key={step?.id} className="animate-in fade-in text-3xl leading-tight font-semibold duration-300">
-            {step?.say}
-          </div>
-          {note && (
-            <div key={note} className={cn('animate-in fade-in mt-2 text-xl leading-snug duration-300', noteTone === 'fix' ? 'text-fix' : noteTone === 'unsure' ? 'text-unsure' : 'text-muted-foreground')}>
-              {note}
-            </div>
-          )}
+    <div className={cn('@container absolute bottom-6 left-6 rounded-[24px] border border-border bg-background px-7 pt-5 pb-6 transition-[right] duration-300 ease-(--ease-out-strong) motion-reduce:transition-none', right)}>
+      <div className="flex items-center gap-6">
+        <div key={step?.id} className="animate-in fade-in label min-w-0 truncate text-lg text-muted-foreground duration-300">
+          {step?.title}
         </div>
-        <button
-          type="button"
-          onClick={speaking ? onStopSpeaking : onRepeat}
-          className="flex h-16 shrink-0 items-center gap-2 rounded-full px-5 text-lg font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-        >
-          {speaking ? <StopCircle size={22} /> : <VolumeMax size={22} />}
-          {speaking ? (
-            <>
-              <SpeakingBars /> Stop
-            </>
-          ) : (
-            'Repeat'
+        <ol className="ml-auto flex w-40 shrink-0 gap-1" aria-label={`Step ${index + 1} of ${steps.length}`}>
+          {steps.map((s, i) => (
+            <li
+              key={s.id}
+              aria-current={i === index ? 'step' : undefined}
+              className={cn('h-1 flex-1 rounded-full transition-colors duration-500', i < index ? 'bg-pass' : i === index ? 'bg-foreground' : 'bg-accent')}
+            >
+              <span className="sr-only">{s.title}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div className="mt-2 flex flex-col gap-4 @5xl:flex-row @5xl:items-center @5xl:gap-8">
+        <div
+          key={headline}
+          className={cn(
+            'animate-in fade-in min-w-0 flex-1 text-3xl leading-tight font-semibold text-pretty duration-300',
+            correction && (correctionTone === 'fix' ? 'text-fix' : 'text-unsure'),
           )}
-        </button>
-        {children}
+        >
+          {headline}
+        </div>
+        <div className="flex shrink-0 items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={speaking ? onStopSpeaking : onRepeat}
+            className="flex h-16 shrink-0 items-center gap-2 rounded-full px-5 text-lg font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            {speaking ? <StopCircle size={22} /> : <VolumeMax size={22} />}
+            {speaking ? 'Stop' : 'Repeat'}
+          </button>
+          {children}
+        </div>
       </div>
     </div>
-  )
-}
-
-function SpeakingBars() {
-  return (
-    <span className="flex h-4 items-end gap-0.5" aria-hidden>
-      {[0, 150, 300].map(d => (
-        <span key={d} className="w-1 animate-pulse rounded-full bg-current" style={{ height: d === 150 ? '100%' : '60%', animationDelay: `${d}ms` }} />
-      ))}
-    </span>
   )
 }
 
@@ -367,29 +321,49 @@ export function FramingGuide({ show, right }: { show?: string; right: string }) 
 }
 
 const VERDICT_STYLE = {
-  idle: { box: '', icon: null },
-  checking: { box: 'border border-border bg-black/85 text-foreground', icon: Loading02 },
   pass: { box: 'bg-pass text-white', icon: CheckCircle },
   fix: { box: 'bg-fix text-white', icon: XCircle },
   unsure: { box: 'bg-unsure text-black', icon: HelpCircle },
   help: { box: 'bg-fix text-white', icon: AlertTriangle },
-  done: { box: 'bg-pass text-white', icon: CheckVerified01 },
 } as const
 
+// How long a fix or can't-tell keeps its reason up before the banner shrinks to the verdict word.
+const BRIEF_MS = 6000
+
+// The verdict, once: the word and the model's one short reason. While checking, the Check button
+// shows the spinner instead. A fix or can't-tell shrinks to just the word once the correction is
+// under way; a pass clears when the next step starts.
 // right: keeps the banner clear of the chat button, or of the chat panel when it's open.
 // top: moves the banner under the tourniquet timer once that is showing.
 export function VerdictBanner({ verdict, right = 'right-[104px]', top = 'top-6' }: { verdict: Verdict; right?: string; top?: string }) {
-  if (verdict.kind === 'idle' || verdict.kind === 'done') return null
-  const { box, icon: Icon } = VERDICT_STYLE[verdict.kind]
-  const checking = verdict.kind === 'checking'
+  const [briefFor, setBriefFor] = useState<Verdict | null>(null)
+  useEffect(() => {
+    if (verdict.kind !== 'fix' && verdict.kind !== 'unsure') return
+    const t = setTimeout(() => setBriefFor(verdict), BRIEF_MS)
+    return () => clearTimeout(t)
+  }, [verdict])
+  if (!(verdict.kind in VERDICT_STYLE)) return null
+  const { box, icon: Icon } = VERDICT_STYLE[verdict.kind as keyof typeof VERDICT_STYLE]
+  const brief = briefFor === verdict
   return (
-    <div className={cn('animate-in fade-in slide-in-from-top-2 absolute left-6 flex items-center gap-5 rounded-(--radius) px-7 py-5 transition-[right] duration-300 ease-(--ease-out-strong)', top, right, box)}>
-      {Icon && <Icon size={checking ? 36 : 56} className={cn('shrink-0', checking && 'animate-spin')} />}
-      <div>
-        <div className={cn('font-bold tracking-[0.02em] uppercase', checking ? 'text-3xl' : 'text-[64px] leading-none')}>
-          {verdict.title}
+    <div className={cn('pointer-events-none absolute left-6 transition-[right,top] duration-300 ease-(--ease-out-strong)', top, right)}>
+      <div className={cn('animate-in fade-in slide-in-from-top-2 flex w-fit max-w-full items-center gap-4 rounded-(--radius) px-5 py-3.5 duration-300', box)}>
+        <Icon size={32} className="shrink-0" />
+        <div className="min-w-0">
+          <div className="text-3xl leading-none font-bold tracking-[0.02em] uppercase">{verdict.title}</div>
+          {verdict.reason && (
+            <div
+              className={cn(
+                'grid transition-[grid-template-rows,max-width,opacity] duration-500 ease-(--ease-out-strong)',
+                brief ? 'max-w-0 grid-rows-[0fr] opacity-0 duration-200' : 'max-w-[44rem] grid-rows-[1fr]',
+              )}
+            >
+              <div className="overflow-hidden text-xl leading-snug">
+                <div className="pt-1.5">{verdict.reason}</div>
+              </div>
+            </div>
+          )}
         </div>
-        {verdict.reason && <div className="mt-2 text-xl">{verdict.reason}</div>}
       </div>
     </div>
   )

@@ -75,7 +75,8 @@ function Transmit({ progress }: { progress: number }) {
   )
 }
 
-// An update sent to Earth: transmission status, then title and verdict, photo, one detail sentence, metadata.
+// An update sent to Earth: transmission status, then title and verdict, photo, one detail sentence, and
+// metadata only where it adds something (checks have none).
 function Uplink({ item, now, live }: { item: FeedItem; now: number; live: boolean }) {
   const Icon = TONE_ICON[item.tone]
   const progress = Math.min(1, (now - item.at) / EARTH_ONE_WAY_MS)
@@ -342,6 +343,8 @@ export function Feed({
   }, [items.length, open, sending])
 
   const lastEarth = [...items].reverse().find(i => i.kind === 'earth')?.id
+  // Only the latest step instruction keeps View details; older ones are just text.
+  const lastStep = details ? [...items].reverse().find(i => i.kind === 'ai' && i.stepId)?.id : undefined
 
   return (
     <aside
@@ -376,12 +379,12 @@ export function Feed({
               className={cn(
                 'animate-in fade-in slide-in-from-bottom-2 w-fit max-w-[85%] rounded-[20px] px-4 py-2.5 text-[15px] leading-relaxed duration-300',
                 item.kind === 'crew' ? 'ml-auto rounded-br-md bg-foreground text-background' : 'rounded-bl-md bg-muted',
-                shown === item.id && 'w-full max-w-none',
+                shown === item.id && item.id === lastStep && 'w-full max-w-none',
               )}
             >
               <span className="sr-only">{item.kind === 'crew' ? 'Crew: ' : 'Flight Surgeon: '}</span>
               {item.text}
-              {item.kind === 'ai' && item.stepId && details && (
+              {item.id === lastStep && details && (
                 <StepDetails item={item} details={details} expanded={shown === item.id && open} onToggle={() => setShown(s => (s === item.id ? null : item.id))} />
               )}
             </div>

@@ -167,8 +167,14 @@ export default function App() {
 
   // stepId puts a View details button under the message for that step's 3D how-to.
   function say(id: string, text: string, stepId?: string) {
-    patch(id, () => ({ caption: text }))
     post(id, 'ai', text, 'info', undefined, undefined, stepId)
+    return tell(id, text)
+  }
+
+  // Speaks a line without posting it to the chat: what follows a verdict, since the uplink card
+  // already records the verdict and the camera card shows the correction.
+  function tell(id: string, text: string) {
+    patch(id, () => ({ caption: text }))
     return active.current === id ? speak(text) : Promise.resolve()
   }
 
@@ -265,7 +271,6 @@ export default function App() {
     const q = protocol.intake[intakeIndex]
     const next = [...answers, { question: q.question, answer: option.label }]
     patch(id, () => ({ answers: next }))
-    post(id, 'crew', `${q.question} ${option.label}.`)
     if (option.stop) {
       uplink(id, { title: 'Intake', verdict: 'Get help', text: intakeLine(next), meta: 'Outside this protocol', tone: 'unsure' })
       patch(id, () => ({ phase: 'stopped' }))
@@ -294,9 +299,7 @@ export default function App() {
     const step = protocol.steps[index]
 
     t.busy = true
-    const reason = health?.mode === 'local' ? 'Looking at the photo. About 5 seconds on this laptop.' : 'Looking at the photo.'
-    patch(id, () => ({ busy: true, verdict: { kind: 'checking', title: 'Checking', reason } }))
-    post(id, 'crew', 'Check my work.')
+    patch(id, () => ({ busy: true, verdict: { kind: 'checking' } }))
     const image = camera.grabFrame()
     // The red tape in the same frame, to correct the AI's ring on the Assess step.
     const sample = camera.videoRef.current && sampleVideo(camera.videoRef.current, document.createElement('canvas'))
@@ -316,13 +319,11 @@ export default function App() {
     // Later steps look at the strap, so their ring stays where the AI put it.
     const snapped = step.phase === 'assess' && r.point ? snapToBlob(r.point, wounds) : null
     const spot: Spot = snapped ?? { point: r.point, box: r.box }
-    const secs = r.ms !== null ? `${(r.ms / 1000).toFixed(1)} s` : ''
     const tone: Tone = r.answer === 'yes' ? 'pass' : r.answer === 'no' ? 'fix' : 'unsure'
     uplink(id, {
       title: step.title,
       verdict: VERDICT_WORD[r.answer],
       text: r.reason || r.seen || '',
-      meta: [secs && `Checked in ${secs}`, r.answer === 'no' && 'Correction given'].filter(Boolean).join(' · '),
       tone,
       image,
       ...spot,
@@ -335,8 +336,8 @@ export default function App() {
         t.appliedAt = at
         patch(id, () => ({ appliedAt: at }))
       }
-      patch(id, () => ({ verdict: { kind: 'pass', title: 'Pass', reason: `${r.reason || step.pass}${secs ? ` · AI ${secs}` : ''}`, ...spot } }))
-      await say(id, step.pass)
+      patch(id, () => ({ verdict: { kind: 'pass', title: 'Pass', reason: r.reason || step.pass, ...spot } }))
+      await tell(id, step.pass)
       if (!live.current.has(id)) return
       t.busy = false
       patch(id, () => ({ busy: false, verdict: { kind: 'idle' } }))
@@ -354,14 +355,14 @@ export default function App() {
         uplink(id, { title: step.title, verdict: 'Get help', text: 'Failed twice, crew told to stop and get help.', tone: 'fix' })
         say(id, protocol.get_help)
       } else {
-        patch(id, () => ({ verdict: { kind: 'fix', title: 'Fix', reason: `${r.reason}${secs ? ` · AI ${secs}` : ''}`, ...spot } }))
-        say(id, step.fix, step.id)
+        patch(id, () => ({ verdict: { kind: 'fix', title: 'Fix', reason: r.reason, ...spot } }))
+        tell(id, step.fix)
       }
       return
     }
 
     patch(id, () => ({ verdict: { kind: 'unsure', title: "Can't tell", reason: r.reason, ...spot } }))
-    say(id, protocol.cant_tell)
+    tell(id, protocol.cant_tell)
   }
 
   function finish(id: string) {
@@ -397,17 +398,9 @@ export default function App() {
   }
 
   const step = protocol?.steps[index]
-  // The card's headline is always the step's instruction. Anything else the coach said last
-  // (a correction, an answer, "can't see") sits under it instead of replacing it.
-  const note = step && caption && !caption.includes(step.say) && caption !== protocol?.steps[index - 1]?.pass ? caption : undefined
-  const stage =
-    phase === 'start' || phase === 'intake'
-      ? null
-      : phase === 'done'
-        ? 2
-        : step?.phase === 'assess'
-          ? 0
-          : 1
+  // After a fix or a can't-tell, the card shows the correction in place of the instruction.
+  // It comes from the verdict, not the last thing said, so an answer in the chat never lands here.
+  const correction = verdict.kind === 'fix' ? step?.fix : verdict.kind === 'unsure' ? protocol?.cant_tell : undefined
   // The 3D how-to mirrors to the injured arm from the intake; a leg or no answer shows a left arm.
   const where = answers.find(a => a.question === protocol?.intake.find(q => q.id === 'where')?.question)?.answer ?? ''
   const details = protocol?.visual && { labels: protocol.visual, steps: protocol.steps, side: /right arm/i.test(where) ? ('right' as const) : ('left' as const) }
@@ -415,7 +408,6 @@ export default function App() {
   return (
     <div className="grid h-full grid-rows-[auto_1fr]">
       <TopBar
-        stage={stage}
         health={health}
         onToggleMars={toggleMars}
         onReset={onReset}
@@ -450,18 +442,18 @@ export default function App() {
             <StepCard
               steps={protocol.steps}
               index={index}
-              note={note}
-              noteTone={verdict.kind === 'fix' ? 'fix' : verdict.kind === 'unsure' ? 'unsure' : 'info'}
+              correction={correction}
+              correctionTone={verdict.kind === 'unsure' ? 'unsure' : 'fix'}
               speaking={speaking}
               onRepeat={() => {
                 unlockSpeech()
-                if (step) speak(note ? `${note} ${step.say}` : step.say)
+                if (step) speak(correction ? `${correction} ${step.say}` : step.say)
               }}
               onStopSpeaking={stopSpeech}
               right={feedOpen ? 'right-[444px]' : 'right-6'}
             >
               <BigButton variant="primary" onClick={onCheck} disabled={busy} className="px-10 text-2xl">
-                {busy ? <Loading02 size={26} className="animate-spin" /> : <Camera01 size={26} />} {busy ? 'Checking…' : 'Check my work'}
+                {busy ? <Loading02 size={26} className="animate-spin" /> : <Camera01 size={26} />} {busy ? (health?.mode === 'local' ? 'Checking, about 5 s' : 'Checking…') : 'Check my work'}
               </BigButton>
             </StepCard>
           )}
