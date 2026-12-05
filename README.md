@@ -1,45 +1,74 @@
 # Flight Surgeon
 
-An AI coach that watches hands-on work through a camera and corrects it in real time.
-The demo: talking someone through a tourniquet on a prop arm, "on Mars," where Earth is 20 minutes away.
-Training only, not clinical decision support. Runs on a cloud vision model.
+Flight Surgeon is an AI coach that watches hands-on work through a camera and corrects mistakes
+as they happen. Our demo walks a trainee through applying a tourniquet to a prop arm, set on a
+Mars mission where a message to Earth takes about 20 minutes, so there is no doctor to call.
+
+This is a training tool, not clinical decision support. It runs on a cloud vision model.
 
 ## How it works
 
-1. **Call Earth** starts a 20-minute reply countdown and reads out step 1 (every spoken line is also a caption).
-2. **Check my work** sends one webcam still to our server, which asks the model one yes/no question for that step.
-3. yes → green **PASS**, next step. no → red **FIX** + correction. Two FIXes on one step → **GET HELP**.
-4. **Reset** returns to step 1. Every check is logged to `logs/checks.jsonl` with its frame in `captures/`.
+The trainee presses **Call Earth**, which starts a 20-minute countdown for a reply from Earth.
+The app then reads out the first instruction and shows it as a caption.
 
-Steps, questions and every spoken line live in `protocol/tourniquet.json` (**needs medical review**).
-The model only answers the question; it never writes instructions.
+After each step, the trainee presses **Check my work**. The browser takes a still photo from the
+webcam and sends it to our Node server, which asks the vision model a single yes/no question about
+that step. A "yes" shows a green PASS and moves on to the next step. A "no" shows a red FIX with
+the reason and reads out the correction. If the same step fails twice, the app tells the trainee
+to stop and get help. **Reset** starts over from step 1.
 
-## Run
+The steps, the questions and everything the app says are written in `protocol/tourniquet.json`.
+The model only answers the question, so it never makes up medical instructions. The protocol was
+drafted by students and still needs review by someone with medical training.
 
-    cp .env.example .env    # PROVIDER, API_KEY, MODEL (key shared privately, never committed)
-    npm run models          # list models; pick one with image input
-    npm start               # http://localhost:3000
-    npm run eval            # accuracy on photos in eval/<step>/<yes|no>/
+Every check is logged to `logs/checks.jsonl`, and the photo is saved in `captures/`, so we can
+measure how often the model is right.
 
-## Who owns what
+## Getting started
 
-- **Backend:** `server/`, `scripts/`
-- **Middle:** `public/app.js` (flow), `protocol/tourniquet.json`, demo laptop
-- **Frontend:** `public/index.html`, `style.css`, `ui.js`, `earth.js`, `camera.js`, `voice.js`
+You need Node.js 22 or later. There are no dependencies to install.
 
-Don't rename fields in `POST /api/check` → `{answer: yes|no|cant_tell, reason, ms, ...}`; adding is fine.
+1. Copy `.env.example` to `.env` and fill in `PROVIDER`, `API_KEY` and `MODEL`. The team shares
+   the key privately. Never commit it.
+2. Run `npm run models` to list the models your key can use, and pick one that accepts images.
+3. Run `npm start` and open http://localhost:3000. The camera only works on localhost or HTTPS.
 
-## Git
+To check accuracy, put labeled photos in `eval/<step>/yes/` and `eval/<step>/no/` and run
+`npm run eval`.
 
-    git switch main && git pull
-    git switch -c yourrole/task          # work, commit often
-    git pull origin main                 # pick up others' work
-    git push -u origin HEAD              # then open a PR on GitHub and merge it
+## Project structure
 
-Nobody commits to `main` directly. Merge small PRs often. Feature freeze at 3:30.
+| Path | What it does | Owner |
+|---|---|---|
+| `server/` | Serves the app, calls the model, logs checks | Backend |
+| `scripts/` | Accuracy eval and model listing | Backend |
+| `public/app.js` | The step-by-step flow | Middle |
+| `protocol/tourniquet.json` | Steps, questions and spoken lines | Middle |
+| `public/` (everything else) | Page layout, styling, captions, countdown, camera, voice | Frontend |
+
+If you need to change a file someone else owns, check with them first. The response from
+`POST /api/check` is shared by the frontend and backend, so add fields to it but don't rename
+or remove any.
+
+## Contributing
+
+Work on a branch and merge into `main` through a pull request. Keep branches small and merge
+them often so they don't drift apart.
+
+```sh
+git switch main && git pull
+git switch -c yourname/short-description
+# make changes and commit as you go
+git pull origin main
+git push -u origin HEAD
+```
+
+Then open a pull request on GitHub and merge it once the app still runs. Feature freeze is at
+3:30 pm. After that, only fixes to the demo go in.
 
 ## Status
 
-- **Works:** full flow against a fake model (PASS / FIX / GET HELP, captions, countdown, reset, logging)
-- **Blocked:** API key; prop arm (needs a glove on the hand end)
-- **Next:** first real model test, then prop photos + `npm run eval`, then a timed 60-second run
+The full flow works when tested against a stand-in model. It hasn't been tested on the real
+model yet: we're waiting on the API key, and the prop arm needs a glove on the hand end so the
+model can tell which way the arm points. Next up are the first real model test, a set of
+labeled prop photos for the eval, and a timed 60-second demo run.
