@@ -13,6 +13,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'web', 'dist');
 const PROTOCOL = path.join(ROOT, 'protocol', 'tourniquet.json');
 const PORT = Number(process.env.PORT || 3000);
+// The landing page sits at / and the app at /demo. Every other path is a file in web/dist.
+const PAGES = { '/': 'landing.html', '/demo': 'index.html', '/demo/': 'index.html' };
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' };
 
 // Re-read on every request so protocol edits apply without a restart.
@@ -99,7 +101,7 @@ async function handleAsk(req, res) {
 
 async function serveStatic(req, res) {
   const url = new URL(req.url, 'http://x');
-  const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+  const rel = PAGES[url.pathname] ?? url.pathname.slice(1);
   const file = path.join(PUBLIC, path.normalize(rel));
   if (!file.startsWith(PUBLIC)) return send(res, 403, { error: 'forbidden' });
   try {
