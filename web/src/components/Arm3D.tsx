@@ -603,7 +603,7 @@ export default function Arm3D({
         ))}
         {failed && <span className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-muted-foreground">This screen can't show the 3D view.</span>}
       </div>
-      {caption && <p className="mt-2 text-[17px] leading-snug">{caption}</p>}
+      {caption && <p className="mt-2 text-[15px] leading-relaxed">{caption}</p>}
       <div className="mt-2 flex gap-2" role="group" aria-label="Arm size">
         {(Object.keys(SIZES) as Size[]).map(k => (
           <button

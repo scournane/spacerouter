@@ -82,7 +82,9 @@ The camera keeps the frame's 16:9 shape so the crew sees the whole frame the AI 
 what the AI said, what the crew did, and every photo and finding sent to Earth, with a ring
 where the AI looked and a 20 minute travel time. Each coach instruction has a **View details**
 button that opens a looping 3D arm showing how to do that step (three.js, bundled, works
-offline). After a check, the same ring is drawn on the live
+offline). In the chat box, the mic dictates a question (Whisper, on the laptop), and voice mode
+(the round button while the box is empty) listens hands-free, sends when you pause, and the coach
+answers out loud (see OFFLINE.md). After a check, the same ring is drawn on the live
 camera in the verdict color while the verdict is up. When the tighten step passes, a "Tourniquet
 on" timer starts at the top left and the time it went on goes into the hand-off record. The
 camera page also tracks the red wound and the glove by color and marks them with white brackets
