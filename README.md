@@ -26,29 +26,34 @@ measure how often the model is right.
 
 ## Getting started
 
-You need Node.js 22 or later. There are no dependencies to install.
+You need Node.js 22 or later.
 
 1. Copy `.env.example` to `.env` and fill in `PROVIDER`, `API_KEY` and `MODEL`. The team shares
    the key privately. Never commit it.
-2. Run `npm run models` to list the models your key can use, and pick one that accepts images.
-3. Run `npm start` and open http://localhost:3000. The camera only works on localhost or HTTPS.
+2. Run `npm run setup` once to install the frontend's packages.
+3. Run `npm run models` to list the models your key can use, and pick one that accepts images.
+4. Run `npm run build`, then `npm start`, and open http://localhost:3000. The camera only works
+   on localhost or HTTPS.
+
+While working on the frontend, keep `npm start` running and run `npm run dev` in a second
+terminal. It serves the app at http://localhost:5173 and reloads as you edit.
 
 To check accuracy, put labeled photos in `eval/<step>/yes/` and `eval/<step>/no/` and run
 `npm run eval`.
 
 ## Project structure
 
-| Path | What it does | Owner |
-|---|---|---|
-| `server/` | Serves the app, calls the model, logs checks | Backend |
-| `scripts/` | Accuracy eval and model listing | Backend |
-| `public/app.js` | The step-by-step flow | Middle |
-| `protocol/tourniquet.json` | Steps, questions and spoken lines | Middle |
-| `public/` (everything else) | Page layout, styling, captions, countdown, camera, voice | Frontend |
+| Path | What it does |
+|---|---|
+| `server/` | Serves the app, calls the model, logs checks |
+| `scripts/` | Accuracy eval and model listing |
+| `protocol/tourniquet.json` | Steps, questions and spoken lines |
+| `web/` | The frontend: React, Tailwind, shadcn/ui components, Untitled UI icons |
+| `web/src/App.tsx` | The step-by-step flow |
+| `web/src/components/` | The screen's panels and shadcn components |
 
-If you need to change a file someone else owns, check with them first. The response from
-`POST /api/check` is shared by the frontend and backend, so add fields to it but don't rename
-or remove any.
+The response from `POST /api/check` is shared by the frontend and backend, so add fields to it
+but don't rename or remove any.
 
 ## Contributing
 

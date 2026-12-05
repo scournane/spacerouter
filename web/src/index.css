@@ -1,0 +1,78 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@theme inline {
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-heading: var(--font-sans);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-faint: var(--faint);
+  --color-pass: var(--pass);
+  --color-fix: var(--fix);
+  --color-unsure: var(--unsure);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+/* One dark theme for the booth screen. Hierarchy comes from opacity and hairlines. */
+:root {
+  --background: #08090c;
+  --foreground: #ede9df;
+  --card: #0e1013;
+  --card-foreground: #ede9df;
+  --popover: #0e1013;
+  --popover-foreground: #ede9df;
+  --primary: #ede9df;
+  --primary-foreground: #08090c;
+  --secondary: #14171b;
+  --secondary-foreground: #ede9df;
+  --muted: #14171b;
+  --muted-foreground: rgb(237 233 223 / 0.64);
+  --faint: rgb(237 233 223 / 0.4);
+  --accent: #14171b;
+  --accent-foreground: #ede9df;
+  --destructive: #a33c3c;
+  --border: rgb(237 233 223 / 0.1);
+  --input: rgb(237 233 223 / 0.24);
+  --ring: rgb(237 233 223 / 0.4);
+  --pass: #2f7d4c;
+  --fix: #a33c3c;
+  --unsure: #9a7a35;
+  --radius: 0.375rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    @apply h-full;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
