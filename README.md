@@ -73,6 +73,8 @@ Then open a pull request on GitHub and merge it once the app still runs. Feature
 
 ## Status
 
+Hands-free: the crew's hands are on the arm, so a check can start from the button, the Space bar, or by saying "check" with Hands-free on (the step card has the switch). "Repeat" replays the step. Every check counts down 3, 2, 1 ("Hold still") before the photo, so the hands are back in place.
+
 Custom injuries: picking "Something else" in intake asks the crew to describe the injury, and the AI writes 3 to 5 first-aid steps for it (no medicines or anything invasive), which the camera then checks like the tourniquet steps. Those steps are not reviewed by anyone medical, and the app says so on every step. They're saved in `logs/custom-protocols/`.
 
 Several injuries can run at once: a sidebar lists each one (where, who, which step, last message), **+** starts a new one at intake, and each keeps its own steps, checks and chat. Reset only restarts the one on screen.
