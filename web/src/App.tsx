@@ -97,14 +97,14 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey)
   })
 
-  function post(kind: FeedItem['kind'], text: string, tone: Tone = 'info', image?: string | null, point?: [number, number] | null) {
-    const item = { id: ++feedId.current, kind, text, at: Date.now(), tone, image, point }
+  function post(kind: FeedItem['kind'], text: string, tone: Tone = 'info', image?: string | null, point?: [number, number] | null, stepId?: string) {
+    const item = { id: ++feedId.current, kind, text, at: Date.now(), tone, image, point, stepId }
     setFeed(list => [...list, item])
   }
 
-  function say(text: string) {
+  function say(text: string, stepId?: string) {
     setCaption(text)
-    post('ai', text)
+    post('ai', text, 'info', undefined, undefined, stepId)
     return speak(text)
   }
 
@@ -193,7 +193,7 @@ export default function App() {
     post('earth', `INTAKE\n${next.map(a => `${a.question} ${a.answer}`).join('\n')}\nProtocol selected: tourniquet.`)
     setPhase('running')
     setIndex(0)
-    say(`Earth has the intake. Messages take ${EARTH_ONE_WAY_MIN} minutes, so I'll work with you now. ${protocol.steps[0].say}`)
+    say(`Earth has the intake. Messages take ${EARTH_ONE_WAY_MIN} minutes, so I'll work with you now. ${protocol.steps[0].say}`, protocol.steps[0].id)
   }
 
   async function onCheck() {
@@ -244,7 +244,7 @@ export default function App() {
       setVerdict({ kind: 'idle' })
       if (index === protocol.steps.length - 1) return finish()
       setIndex(index + 1)
-      say(protocol.steps[index + 1].say)
+      say(protocol.steps[index + 1].say, protocol.steps[index + 1].id)
       return
     }
 
@@ -258,7 +258,7 @@ export default function App() {
         say(protocol.get_help)
       } else {
         setVerdict({ kind: 'fix', title: 'Fix', reason: `${r.reason}${secs ? ` · AI ${secs}` : ''}` })
-        say(step.fix)
+        say(step.fix, step.id)
       }
       return
     }
@@ -299,6 +299,9 @@ export default function App() {
   }
 
   const step = protocol?.steps[index]
+  // The 3D how-to mirrors to the injured arm from the intake; a leg or no answer shows a left arm.
+  const where = answers.find(a => a.question === protocol?.intake.find(q => q.id === 'where')?.question)?.answer ?? ''
+  const details = protocol?.visual && { labels: protocol.visual, steps: protocol.steps, side: /right arm/i.test(where) ? ('right' as const) : ('left' as const) }
   const treatSteps = protocol?.steps.filter(s => s.phase === 'treat') ?? []
   const stage =
     phase === 'start' || phase === 'intake'
@@ -343,7 +346,7 @@ export default function App() {
           {!['start', 'intake'].includes(phase) && (
             <>
               {!feedOpen && <ChatButton count={feed.filter(i => i.kind === 'earth').length} onClick={() => setFeedOpen(true)} />}
-              <Feed items={feed} open={feedOpen} onClose={() => setFeedOpen(false)} onSend={onAsk} sending={asking} />
+              <Feed items={feed} open={feedOpen} onClose={() => setFeedOpen(false)} onSend={onAsk} sending={asking} details={details} />
             </>
           )}
 

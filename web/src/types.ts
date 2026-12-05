@@ -6,6 +6,18 @@ export type Step = {
   question: string
   fix: string
   pass: string
+  visual?: { caption: string }
+}
+
+// Labels drawn on the 3D how-to (View details in the feed).
+export type VisualLabels = {
+  hand_end: string
+  shoulder_end: string
+  wound: string
+  target: string
+  note_time: string
+  left_arm: string
+  right_arm: string
 }
 
 export type Protocol = {
@@ -17,6 +29,7 @@ export type Protocol = {
   done: { say: string; after_care: string[] }
   get_help: string
   cant_tell: string
+  visual?: VisualLabels
 }
 
 export type Answer = 'yes' | 'no' | 'cant_tell'
@@ -66,4 +79,4 @@ export type RunCheck = { stepTitle: string; answer: Answer; reason: string; imag
 export type Tone = 'info' | 'pass' | 'fix' | 'unsure'
 
 // One line in the live feed: what the AI said, what the crew did, or an update sent to Earth.
-export type FeedItem = { id: number; kind: 'ai' | 'crew' | 'earth'; text: string; at: number; tone: Tone; image?: string | null; point?: [number, number] | null }
+export type FeedItem = { id: number; kind: 'ai' | 'crew' | 'earth'; text: string; at: number; tone: Tone; image?: string | null; point?: [number, number] | null; stepId?: string }

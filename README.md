@@ -77,6 +77,8 @@ The app runs as one flow: a start page with a systems check (camera, network, cl
 on-device AI, Earth link), a short intake survey, then the camera page for Assess and Treat,
 and a hand-off record at the end. A chat button on the camera page slides out the link to Earth:
 what the AI said, what the crew did, and every photo and finding sent to Earth, with a ring
-where the AI looked and a 20 minute travel time. Checks run on xAI
+where the AI looked and a 20 minute travel time. Each coach instruction has a **View details**
+button that opens a looping 3D arm showing how to do that step (three.js, bundled, works
+offline). Checks run on xAI
 `grok-4.20-0309-non-reasoning` (about a second each), and fall back to the laptop model (Mars
 mode) when the cloud can't be reached. Set `PROVIDER=xai`, `API_KEY` and `MODEL` in `.env`.
