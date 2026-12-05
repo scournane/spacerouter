@@ -18,8 +18,8 @@ export function buildSystemPrompt(protocol) {
     '{"seen": "<one sentence: where the glove, red tape and strap are along the arm>",',
     ' "answer": "yes" | "no" | "cant_tell",',
     ' "reason": "<max 12 words, plain words a trainee understands, e.g. \'Strap is on the glove side of the wound.\'>",',
-    ' "point": [x, y] or null}',
-    'point = where you looked: the strap if visible, else the red tape. x and y are fractions (0 to 1) of the image width and height, measured from the top-left. null if neither is visible.',
+    ' "box": [x1, y1, x2, y2] or null}',
+    'box = a tight box around the strap if it is visible, else around the red tape or red marking (the wound). Fractions (0 to 1) of the image width and height, measured from the top-left: x1,y1 is the top-left corner, x2,y2 the bottom-right. Measure carefully; it is drawn on the photo. null if neither is visible.',
   ].join('\n');
 }
 
@@ -32,9 +32,14 @@ export function parseAnswer(text) {
   try {
     const obj = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
     const answer = ['yes', 'no', 'cant_tell'].includes(obj.answer) ? obj.answer : 'cant_tell';
-    const p = obj.point;
-    const point = Array.isArray(p) && p.length === 2 && p.every(n => typeof n === 'number' && n >= 0 && n <= 1) ? p : null;
-    return { answer, reason: String(obj.reason || ''), seen: String(obj.seen || ''), point };
+    const inRange = (a, len) => Array.isArray(a) && a.length === len && a.every(n => typeof n === 'number' && n >= 0 && n <= 1);
+    // Qwen answers boxes on a 0 to 1000 grid out of habit; scale those down to fractions.
+    let b = obj.box;
+    if (Array.isArray(b) && b.length === 4 && b.every(n => typeof n === 'number') && Math.max(...b) > 1 && Math.max(...b) <= 1000) b = b.map(n => n / 1000);
+    const box = inRange(b, 4) && b[2] > b[0] && b[3] > b[1] ? b : null;
+    // point (where the AI looked) is the box center; older replies may still send a point.
+    const point = box ? [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] : inRange(obj.point, 2) ? obj.point : null;
+    return { answer, reason: String(obj.reason || ''), seen: String(obj.seen || ''), point, box };
   } catch {
     return { answer: 'cant_tell', reason: 'Model reply was not valid JSON', seen: '' };
   }
