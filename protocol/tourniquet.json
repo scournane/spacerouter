@@ -115,7 +115,7 @@
       "title": "Tighten and secure",
       "say": "Pull the band snug around the arm.",
       "question": "Is there any white paper, paper towel or cloth on the arm, including a white cuff-like band near the elbow or wrist?",
-      "fix": "Wrap the band all the way around the arm.",
+      "fix": "Keep the band below the wound and wrap it all the way around.",
       "pass": "Looks snug.",
       "phase": "treat",
       "visual": {
