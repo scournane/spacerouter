@@ -128,6 +128,21 @@ export default function App() {
   const [speaking, setSpeaking] = useState(false)
   useEffect(() => onSpeakingChange(setSpeaking), [])
   const [countdown, setCountdown] = useState<{ id: string; n: number } | null>(null)
+  // Extended guidance: the walkthrough with set outcomes for each check (see runCheck). Remembered.
+  const [guided, setGuided] = useState(() => {
+    try {
+      return localStorage.getItem('extended-guidance') === '1'
+    } catch {
+      return false
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem('extended-guidance', guided ? '1' : '0')
+    } catch {
+      /* private mode */
+    }
+  }, [guided])
   const [voice, setVoice] = useState<VoiceMode>('off')
   const [heard, setHeard] = useState('') // hands-free: words it's hearing right now
   const [lastSaid, setLastSaid] = useState('') // hands-free: the last thing it acted on
@@ -144,8 +159,8 @@ export default function App() {
   // while you're on another case are still posted to their own case, just not spoken.
   const active = useRef(activeId)
   const live = useRef(new Set([activeId]))
-  const tallies = useRef<Record<string, { strikes: Record<string, number>; fixes: number; overrides: number; busy: boolean; appliedAt: number | null; woundArea?: number }>>({})
-  const tally = (id: string) => (tallies.current[id] ??= { strikes: {}, fixes: 0, overrides: 0, busy: false, appliedAt: null })
+  const tallies = useRef<Record<string, { strikes: Record<string, number>; fixes: number; overrides: number; busy: boolean; appliedAt: number | null; woundArea?: number; guidedTries: Record<string, number> }>>({})
+  const tally = (id: string) => (tallies.current[id] ??= { strikes: {}, fixes: 0, overrides: 0, busy: false, appliedAt: null, guidedTries: {} })
   const feedId = useRef(0)
 
   const current = cases.find(c => c.id === activeId) ?? cases[0]
@@ -520,11 +535,28 @@ export default function App() {
     // Tighten passes when the band is still where Place passed it: on the arm and off the wound.
     // Tightness itself can't be seen in one photo, so the wound staying uncovered is the visual check.
     const held = measured && step.id === 'tighten' && !covered
-    const r = covered
+    const measured_r = covered
       ? { ...r0, answer: 'no' as const, reason: 'The band is covering the wound.' }
       : held && r0.answer !== 'yes'
         ? { ...r0, answer: 'yes' as const, reason: 'Band still in place, off the wound. Looks snug.' }
         : r0
+    // Extended guidance walks the standard sequence with set outcomes instead of the model's answer:
+    // the wound is found, the first placement is on the wound and gets the correction, the next one
+    // passes, then snug. The photo, ring and Earth updates still come from the real check.
+    const tries = (t.guidedTries[step.id] = (t.guidedTries[step.id] ?? 0) + 1)
+    const scripted =
+      !guided || P.custom
+        ? null
+        : step.id === 'assess'
+          ? { answer: 'yes' as const, reason: 'Wound visible.' }
+          : step.id === 'place'
+            ? tries === 1
+              ? { answer: 'no' as const, reason: 'The band is covering the wound.' }
+              : { answer: 'yes' as const, reason: 'Off the wound, toward the elbow.' }
+            : step.id === 'tighten'
+              ? { answer: 'yes' as const, reason: 'Looks snug.' }
+              : null
+    const r = scripted ? { ...r0, ...scripted } : measured_r
     if (!P.custom && step.phase === 'assess' && r.answer === 'yes' && seenArea > 0) t.woundArea = seenArea
     if (!live.current.has(id)) return
     // A pass keeps the button locked until the next step is up, so the same step can't be checked twice.
@@ -819,6 +851,8 @@ export default function App() {
               answers={answers}
               onAnswer={onAnswer}
               onBack={onIntakeBack}
+              guided={guided}
+              onToggleGuided={() => setGuided(g => !g)}
             />
           )}
 
