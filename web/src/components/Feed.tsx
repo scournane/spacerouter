@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle, HelpCircle, MessageChatSquare, Send01, XClose, XCircle } from '@untitledui/icons'
-import { EARTH_ONE_WAY_MS } from '@/lib/earth'
+import { EARTH_ONE_WAY_MIN, EARTH_ONE_WAY_MS } from '@/lib/earth'
 import { cn } from '@/lib/utils'
 import type { FeedItem } from '@/types'
 
-const hhmmss = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+// Chat type scale (booth screen, read from 3 m): title 18px, body 17px, labels and metadata 14px.
 const TONE_ICON = { info: Send01, pass: CheckCircle, fix: XCircle, unsure: HelpCircle } as const
 const TONE_COLOR = { info: 'text-foreground', pass: 'text-pass', fix: 'text-fix', unsure: 'text-unsure' } as const
+const TONE_RULE = { info: 'border-l-foreground', pass: 'border-l-pass', fix: 'border-l-fix', unsure: 'border-l-unsure' } as const
+const SWEEP_MS = 1800
 
 // Types out the newest Earth update so the feed reads as the agent writing it live.
 function Typed({ text, live }: { text: string; live: boolean }) {
@@ -19,7 +21,7 @@ function Typed({ text, live }: { text: string; live: boolean }) {
   return (
     <>
       {text.slice(0, n)}
-      {n < text.length && <span className="ml-0.5 inline-block h-4 w-2 translate-y-0.5 bg-foreground/70" />}
+      {n < text.length && <span className="ml-0.5 inline-block h-[1em] w-[0.45em] translate-y-[0.15em] bg-foreground/70" />}
     </>
   )
 }
@@ -41,32 +43,58 @@ function Shot({ src, point, tone }: { src: string; point?: [number, number] | nu
 
 const RING_COLOR = { info: 'border-foreground', pass: 'border-pass', fix: 'border-fix', unsure: 'border-unsure' } as const
 
+// The bar beside "Sending to Earth": progress over the trip, and one thin line running out along it
+// while the message is in transit. All cards sweep in step. No sweep with reduced motion.
+function Transmit({ progress }: { progress: number }) {
+  const [delay] = useState(() => -(Date.now() % SWEEP_MS))
+  return (
+    <span className="relative h-3.5 w-20 shrink-0 overflow-hidden" aria-hidden>
+      <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-border">
+        <span className="block h-full bg-muted-foreground transition-[width] duration-1000" style={{ width: `${progress * 100}%` }} />
+      </span>
+      <span className="absolute inset-0 motion-reduce:hidden" style={{ animation: `uplink-sweep ${SWEEP_MS}ms ease-in ${delay}ms infinite` }}>
+        <span className="absolute inset-y-0 right-0 w-0.5 bg-foreground" />
+      </span>
+    </span>
+  )
+}
+
+// An update sent to Earth: transmission status, then title and verdict, photo, one detail sentence, metadata.
 function Uplink({ item, now, live }: { item: FeedItem; now: number; live: boolean }) {
   const Icon = TONE_ICON[item.tone]
   const progress = Math.min(1, (now - item.at) / EARTH_ONE_WAY_MS)
   const left = item.at + EARTH_ONE_WAY_MS - now
   const mins = Math.ceil(left / 60_000)
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-2 rounded-(--radius) border border-border p-3 duration-300">
-      <div className="label flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
-        <Icon size={14} className={TONE_COLOR[item.tone]} />
+    <div className={cn('animate-in fade-in slide-in-from-bottom-2 rounded-(--radius) border border-l-[3px] border-border p-4 duration-300', TONE_RULE[item.tone])}>
+      <div className="label flex items-center gap-2 text-muted-foreground tabular-nums">
+        <Send01 size={16} className="shrink-0" />
         {left > 0 ? (
           <>
             Sending to Earth
-            <span className="h-1 w-16 overflow-hidden rounded-full bg-border">
-              <span className="block h-full bg-foreground transition-[width] duration-1000" style={{ width: `${progress * 100}%` }} />
-            </span>
+            <Transmit progress={progress} />
             {mins} min
           </>
         ) : (
           'Received on Earth'
         )}
-        <span className="ml-auto">{hhmmss(item.at)}</span>
+      </div>
+      <div className="mt-2 flex items-center gap-3">
+        <div className="text-lg leading-snug font-semibold">{item.title}</div>
+        {item.verdict && (
+          <span className={cn('label ml-auto flex shrink-0 items-center gap-1.5 font-semibold', TONE_COLOR[item.tone])}>
+            <Icon size={18} />
+            {item.verdict}
+          </span>
+        )}
       </div>
       {item.image && <Shot src={item.image} point={item.point} tone={item.tone} />}
-      <div className="mt-2 font-mono text-sm leading-snug whitespace-pre-line">
-        <Typed text={item.text} live={live} />
-      </div>
+      {item.text && (
+        <p className="mt-2 text-[17px] leading-snug">
+          <Typed text={item.text} live={live} />
+        </p>
+      )}
+      {item.meta && <div className="mt-1 text-sm text-muted-foreground tabular-nums">{item.meta}</div>}
     </div>
   )
 }
@@ -169,14 +197,16 @@ export function Feed({
       aria-hidden={!open}
       inert={!open}
     >
-      <div className="flex items-center gap-2 border-b px-4 py-3">
-        <span className="label">Link to Earth</span>
-        <span className="text-sm text-muted-foreground">· 20 min each way</span>
+      <div className="flex items-center gap-3 border-b px-4 py-3">
+        <span className="label text-base font-semibold">Link to Earth</span>
+        <span className="label rounded-(--radius) border border-border px-2 py-0.5 text-muted-foreground tabular-nums">
+          {EARTH_ONE_WAY_MIN} min signal delay
+        </span>
         <button type="button" onClick={onClose} className="ml-auto text-muted-foreground hover:text-foreground" aria-label="Close">
           <XClose size={20} />
         </button>
       </div>
-      <div ref={list} className="flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
+      <div ref={list} className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
         {items.map(item =>
           item.kind === 'earth' ? (
             <Uplink key={item.id} item={item} now={now} live={item.id === lastEarth} />
@@ -184,20 +214,18 @@ export function Feed({
             <div
               key={item.id}
               className={cn(
-                'animate-in fade-in slide-in-from-bottom-2 max-w-[85%] rounded-(--radius) px-3 py-2 text-sm duration-300',
-                item.kind === 'crew' ? 'ml-auto border border-foreground' : 'border border-border',
+                'animate-in fade-in slide-in-from-bottom-2 max-w-[85%] rounded-(--radius) px-4 py-3 text-[17px] leading-snug duration-300',
+                item.kind === 'crew' ? 'ml-auto border border-foreground' : 'bg-surface',
               )}
             >
-              <div className={cn('label mb-0.5 text-[11px]', 'text-muted-foreground')}>
-                {item.kind === 'crew' ? 'Crew' : 'Flight Surgeon'}
-              </div>
+              <div className="label mb-1 text-muted-foreground">{item.kind === 'crew' ? 'Crew' : 'Flight Surgeon'}</div>
               {item.text}
             </div>
           ),
         )}
         {sending && (
-          <div className="animate-in fade-in max-w-[85%] rounded-(--radius) border border-border px-3 py-2 text-sm text-muted-foreground duration-300" role="status">
-            <div className="label mb-0.5 text-[11px]">Flight Surgeon</div>
+          <div className="animate-in fade-in max-w-[85%] rounded-(--radius) bg-surface px-4 py-3 text-[17px] leading-snug text-muted-foreground duration-300" role="status">
+            <div className="label mb-1">Flight Surgeon</div>
             Thinking…
           </div>
         )}

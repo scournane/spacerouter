@@ -285,7 +285,7 @@ export function Handoff({ summary, uplinks, checks }: { summary: string; uplinks
             return (
               <li key={p.id} className="relative pb-4 pl-6">
                 <Send01 size={18} className="absolute top-0.5 -left-2.5 bg-black text-muted-foreground" />
-                <div className="text-lg">{p.text.split('\n')[0]}</div>
+                <div className="text-lg">{p.title ?? p.text}{p.verdict ? ` · ${p.verdict}` : ''}</div>
                 <div className="text-sm text-muted-foreground tabular-nums">
                   Mars {hhmmss(p.at)} · {left > 0 ? `reaches Earth in ${Math.ceil(left / 60_000)} min` : 'received on Earth'}
                 </div>

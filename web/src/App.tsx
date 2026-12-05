@@ -19,7 +19,11 @@ import { speak, stopSpeech, unlockSpeech } from '@/lib/speech'
 import type { FeedItem, Health, Phase, Protocol, RunCheck, Tone, Verdict } from '@/types'
 
 const MAX_STRIKES = 2
-const VERDICT_WORD = { yes: 'PASS', no: 'FIX', cant_tell: 'UNCLEAR' } as const
+const VERDICT_WORD = { yes: 'Pass', no: 'Fix', cant_tell: "Can't tell" } as const
+
+// Intake answers as one short line for Earth: "A crewmate, heavy bleeding from an arm or leg, left arm, just now."
+const intakeLine = (list: { answer: string }[]) =>
+  `${list.map((a, i) => (i ? a.answer[0].toLowerCase() + a.answer.slice(1) : a.answer)).join(', ')}.`
 
 export default function App() {
   const [protocol, setProtocol] = useState<Protocol | null>(null)
@@ -102,6 +106,12 @@ export default function App() {
     setFeed(list => [...list, item])
   }
 
+  // An update sent to Earth: a title line, an optional verdict label, one short detail sentence, small metadata.
+  function uplink(u: Pick<FeedItem, 'title' | 'verdict' | 'text' | 'meta' | 'image' | 'point'> & { tone?: Tone }) {
+    const item: FeedItem = { tone: 'info', ...u, id: ++feedId.current, kind: 'earth', at: Date.now() }
+    setFeed(list => [...list, item])
+  }
+
   function say(text: string) {
     setCaption(text)
     post('ai', text)
@@ -171,7 +181,7 @@ export default function App() {
   function onStart() {
     unlockSpeech()
     if (!protocol) return
-    post('earth', 'MEDICAL EVENT\nCrew member injured. AI coach engaged on Mars.\nIntake follows.')
+    uplink({ title: 'Medical event', text: 'Crew member injured, AI coach engaged.', meta: 'Intake follows' })
     setPhase('intake')
     setIntakeIndex(0)
     setAnswers([])
@@ -184,13 +194,13 @@ export default function App() {
     setAnswers(next)
     post('crew', `${q.question} ${option.label}.`)
     if (option.stop) {
-      post('earth', `INTAKE\n${next.map(a => `${a.question} ${a.answer}`).join('\n')}\nOutside this protocol. Crew told to get help.`, 'unsure')
+      uplink({ title: 'Intake', verdict: 'Get help', text: intakeLine(next), meta: 'Outside this protocol', tone: 'unsure' })
       setPhase('stopped')
       say(protocol.intake_stop)
       return
     }
     if (intakeIndex < protocol.intake.length - 1) return setIntakeIndex(intakeIndex + 1)
-    post('earth', `INTAKE\n${next.map(a => `${a.question} ${a.answer}`).join('\n')}\nProtocol selected: tourniquet.`)
+    uplink({ title: 'Intake', text: intakeLine(next), meta: 'Tourniquet protocol selected' })
     setPhase('running')
     setIndex(0)
     say(`Earth has the intake. Messages take ${EARTH_ONE_WAY_MIN} minutes, so I'll work with you now. ${protocol.steps[0].say}`)
@@ -220,20 +230,15 @@ export default function App() {
 
     const secs = r.ms !== null ? `${(r.ms / 1000).toFixed(1)} s` : ''
     const tone: Tone = r.answer === 'yes' ? 'pass' : r.answer === 'no' ? 'fix' : 'unsure'
-    post(
-      'earth',
-      [
-        `${step.title.toUpperCase()} · ${VERDICT_WORD[r.answer]}`,
-        `AI read: ${r.seen || r.reason}`,
-        r.answer === 'no' ? `Correction given: ${step.fix}` : '',
-        secs ? `Judged on Mars in ${secs}.` : '',
-      ]
-        .filter(Boolean)
-        .join('\n'),
+    uplink({
+      title: step.title,
+      verdict: VERDICT_WORD[r.answer],
+      text: r.reason || r.seen || '',
+      meta: [secs && `Checked in ${secs}`, r.answer === 'no' && 'Correction given'].filter(Boolean).join(' · '),
       tone,
       image,
-      r.point,
-    )
+      point: r.point,
+    })
 
     if (r.answer === 'yes') {
       setVerdict({ kind: 'pass', title: 'Pass', reason: `${r.reason || step.pass}${secs ? ` · AI ${secs}` : ''}` })
@@ -254,7 +259,7 @@ export default function App() {
       if (myRun.strikes[step.id] >= MAX_STRIKES) {
         setPhase('help')
         setVerdict({ kind: 'help', title: 'Get help', reason: r.reason })
-        post('earth', `ALERT\nTwo failed checks on "${step.title}". Crew told to stop and get help.`, 'fix')
+        uplink({ title: step.title, verdict: 'Get help', text: 'Failed twice, crew told to stop and get help.', tone: 'fix' })
         say(protocol.get_help)
       } else {
         setVerdict({ kind: 'fix', title: 'Fix', reason: `${r.reason}${secs ? ` · AI ${secs}` : ''}` })
@@ -273,7 +278,13 @@ export default function App() {
     const n = protocol.steps.length
     const fixes = run.current.fixes
     const line = `Tourniquet on at ${at}. ${n} of ${n} checks passed, ${fixes} correction${fixes === 1 ? '' : 's'}.`
-    post('earth', `HAND-OFF REPORT\n${line}\nRequesting Earth's plan for next care.`, 'pass')
+    uplink({
+      title: 'Hand-off report',
+      verdict: 'Complete',
+      text: `Tourniquet on at ${at}, requesting a plan for next care.`,
+      meta: `${n} of ${n} checks passed · ${fixes} correction${fixes === 1 ? '' : 's'}`,
+      tone: 'pass',
+    })
     setPhase('done')
     setSummary(line)
     say(`${protocol.done.say} The full report reaches Earth in ${EARTH_ONE_WAY_MIN} minutes.`)
