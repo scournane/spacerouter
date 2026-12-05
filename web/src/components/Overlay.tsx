@@ -146,11 +146,7 @@ export function Overlay({
     <div className="pointer-events-none absolute inset-0">
       {TARGETS.map(t => (
         <div key={t} ref={node => void (marks.current[t] = node)} className="absolute" style={{ display: 'none' }}>
-          <span className="absolute -top-2 -left-2 size-5 border-t-2 border-l-2 border-foreground" />
-          <span className="absolute -top-2 -right-2 size-5 border-t-2 border-r-2 border-foreground" />
-          <span className="absolute -bottom-2 -left-2 size-5 border-b-2 border-l-2 border-foreground" />
-          <span className="absolute -right-2 -bottom-2 size-5 border-r-2 border-b-2 border-foreground" />
-          <span className="label absolute bottom-full left-0 mb-3 bg-background/80 px-1.5 text-base whitespace-nowrap">{words[t]}</span>
+          <span className="absolute -inset-2 rounded-lg border-2 border-foreground" />
         </div>
       ))}
       {ring && onScreen([ring.x, ring.y]) && (
