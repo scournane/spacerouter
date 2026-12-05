@@ -81,16 +81,16 @@
       ]
     }
   ],
-  "intake_stop": "This training covers heavy bleeding from an arm or leg only. Get help from someone trained.",
+  "intake_stop": "This covers heavy bleeding from an arm or leg only. Get help from someone trained.",
   "steps": [
     {
       "id": "assess",
       "phase": "assess",
       "title": "Show the wound",
-      "say": "Show me the injured arm. Hold it across the camera so I can see the wound and the glove.",
+      "say": "Hold the arm across the camera. Keep the wound and the glove in view.",
       "question": "Is the red tape (the wound) clearly visible on the prop arm, with the glove (hand end) also in view?",
-      "fix": "Hold the whole arm across the camera, wound and glove both in view.",
-      "pass": "I see the wound. Starting the tourniquet steps.",
+      "fix": "Show the whole arm. Keep the wound and the glove in view.",
+      "pass": "I see the wound. Now the tourniquet.",
       "visual": {
         "caption": "Find the wound. The glove is the hand end, the other end is the shoulder."
       }
@@ -100,8 +100,8 @@
       "title": "Place the tourniquet",
       "say": "Wrap the strap two to three inches above the wound, toward the shoulder.",
       "question": "Is the bright strap wrapped around the arm on the SHOULDER side of the red tape, meaning on the side of the red tape AWAY from the glove, and not covering the red tape?",
-      "fix": "Move the strap above the wound: two to three inches toward the shoulder, off the wound.",
-      "pass": "Good. That's above the wound.",
+      "fix": "Move the strap off the wound, two to three inches toward the shoulder.",
+      "pass": "Good. The strap is above the wound.",
       "phase": "treat",
       "visual": {
         "caption": "Slide the strap off the wound, two to three inches toward the shoulder."
@@ -110,10 +110,10 @@
     {
       "id": "tighten",
       "title": "Tighten and secure",
-      "say": "Now pull the strap tight and fasten it.",
+      "say": "Pull the strap tight and fasten it.",
       "question": "Is the bright strap fastened (buckled, tied, or the free end tucked) and pulled snug so the sleeve is visibly pinched in under it?",
-      "fix": "Pull the strap tighter and fasten the end so it can't loosen.",
-      "pass": "Good. The tourniquet is tight and secured.",
+      "fix": "Pull it tighter and fasten the end so it can't slip.",
+      "pass": "Good. Tight and secured.",
       "phase": "treat",
       "visual": {
         "caption": "Pull the strap tight until the sleeve pinches in, fasten the end, then note the time."
@@ -130,15 +130,20 @@
     "right_arm": "Right arm"
   },
   "done": {
-    "say": "Tourniquet applied. Note the time, don't loosen it, and get the patient to care.",
+    "say": "Tourniquet on. Note the time, don't loosen it, and get the patient to care.",
     "after_care": [
       "Note the time the tourniquet went on.",
       "Do not loosen or remove it.",
       "Get the patient to definitive care."
     ]
   },
-  "get_help": "Stop. Two checks failed on this step. Get help from someone trained before continuing.",
-  "cant_tell": "I can't see clearly. Show the whole arm, glove included, and check again.",
+  "earth": {
+    "note": "Lines about the Earth link. intake goes into the chat when the steps start (not spoken); report is spoken after the hand-off.",
+    "intake": "Earth has the intake. Replies take 20 minutes, so I'll coach you through this now.",
+    "report": "The full report reaches Earth in 20 minutes."
+  },
+  "get_help": "Stop. Two checks failed. Get help from someone trained before you go on.",
+  "cant_tell": "I can't see clearly. Show the whole arm and the glove, then check again.",
   "overlay": {
     "timer_step": "tighten",
     "timer": "Tourniquet on",

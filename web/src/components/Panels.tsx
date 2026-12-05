@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
 import { EARTH_ONE_WAY_MS } from '@/lib/earth'
 import type { FeedItem, Health, RunCheck, Verdict } from '@/types'
 
-function Tag({ className, children }: { className?: string; children: React.ReactNode }) {
+export function Tag({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
     <span className={cn('label inline-flex items-center gap-2 rounded-(--radius) border px-3 py-1.5', className)}>
       {children}
@@ -27,15 +27,11 @@ function Tag({ className, children }: { className?: string; children: React.Reac
   )
 }
 
-const PHASES = ['Assess', 'Treat', 'Hand off'] as const
-
 export function TopBar({
-  stage,
   health,
   onToggleMars,
   onReset,
 }: {
-  stage: number | null
   health: Health | null
   onToggleMars: () => void
   onReset: () => void
@@ -44,34 +40,6 @@ export function TopBar({
   return (
     <header className="flex items-center gap-6 border-b px-6 py-3">
       <span className="text-xl font-bold tracking-[0.1em] uppercase">Flight Surgeon</span>
-
-      <ol className="flex items-center gap-3">
-        {PHASES.map((name, i) => {
-          const done = stage !== null && i < stage
-          const current = stage === i
-          return (
-            <li key={name} className="flex items-center gap-3">
-              {i > 0 && (
-                <span className="relative h-px w-10 overflow-hidden bg-border">
-                  <span
-                    className="absolute inset-y-0 left-0 bg-pass transition-[width] duration-700 ease-out"
-                    style={{ width: stage !== null && i <= stage ? '100%' : '0%' }}
-                  />
-                </span>
-              )}
-              <span
-                className={cn(
-                  'label flex items-center gap-1.5 transition-colors duration-500',
-                  done ? 'text-pass' : current ? 'text-foreground' : 'text-faint',
-                )}
-              >
-                {done && <CheckCircle size={14} />}
-                {name}
-              </span>
-            </li>
-          )
-        })}
-      </ol>
 
       <span className="mr-auto" />
 
@@ -205,22 +173,6 @@ export function IntakePage({
           </ol>
         )}
       </div>
-    </div>
-  )
-}
-
-// The one card at the bottom of the camera: what to do now, and the action for it.
-// right: pulls the card in beside the chat panel while it's open, so Check stays reachable.
-export function ActionCard({ label, text, children, right = 'right-6' }: { label: string; text: string; children?: React.ReactNode; right?: string }) {
-  return (
-    <div className={cn('absolute bottom-6 left-6 flex items-center gap-6 rounded-(--radius) border border-border bg-black/85 px-7 py-5 transition-[right] duration-300 ease-(--ease-out-strong) motion-reduce:transition-none', right)}>
-      <div className="min-w-0 flex-1">
-        <div className="label text-muted-foreground">{label}</div>
-        <div key={text} className="animate-in fade-in mt-1 text-3xl leading-tight font-medium duration-300">
-          {text}
-        </div>
-      </div>
-      {children}
     </div>
   )
 }
