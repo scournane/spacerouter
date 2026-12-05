@@ -1,9 +1,9 @@
 // The SpaceRouter landing page: a short scroll story in chapters, leading into the demo at /demo.
 // Each chapter is a full-bleed band in its own tone. The visual on the right changes with the
-// story (Mars, the ship, the ship-to-Earth link, the routing view) by crossfading, not by moving.
+// story (Mars, the ship, the ship-to-Earth link, the routing view); Mars turns as you scroll.
 // Colors, radius and font come from the app's theme tokens (web/src/index.css).
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, ArrowRight, Camera01, CheckCircle, ChevronDown, HelpCircle, PlayCircle } from '@untitledui/icons'
+import { ArrowRight, Camera01, CheckCircle, ChevronDown, MessageChatSquare, PlayCircle } from '@untitledui/icons'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { EarthLink } from './EarthLink'
@@ -14,8 +14,8 @@ const Scene = lazy(() => import('./Scene'))
 const DEMO = '/demo'
 
 const CARDS: { icon: typeof Camera01; title: ReactNode; text: string }[] = [
-  { icon: Camera01, title: 'Watches your hands', text: 'A webcam sees each step as you do it.' },
-  { icon: HelpCircle, title: 'Asks one question', text: 'Yes or no, from a written protocol. It never invents medical instructions.' },
+  { icon: MessageChatSquare, title: 'Describe the injury', text: 'Say or type what happened. SpaceRouter gives the steps, one at a time.' },
+  { icon: Camera01, title: 'Checked from the camera', text: 'Each step is checked against the protocol from a photo of your hands.' },
   {
     icon: CheckCircle,
     title: (
@@ -23,15 +23,15 @@ const CARDS: { icon: typeof Camera01; title: ReactNode; text: string }[] = [
         <span className="text-pass">Pass</span> or <span className="text-fix">fix</span>
       </>
     ),
-    text: 'Pass moves to the next step. Fix says what to correct.',
+    text: 'Pass moves you on. Fix says exactly what to change.',
   },
-  { icon: AlertTriangle, title: 'Twice wrong, stop', text: 'The same step failing twice means stop and get help.' },
+  { icon: MessageChatSquare, title: 'Ask anytime', text: 'Ask the coach out loud or in the chat, hands still on the injury.' },
 ]
 
 const STATES: { id: LinkState; name: string; text: string }[] = [
-  { id: 'connected', name: 'Connected', text: 'Link up. Each check goes to the cloud model and comes back in about a second.' },
-  { id: 'degraded', name: 'Degraded', text: 'The cloud stops answering. The same check runs again on the local model.' },
-  { id: 'offline', name: 'Offline', text: 'No network, or the Mars switch is on. The local model answers every check.' },
+  { id: 'connected', name: 'Cloud up', text: 'Each check runs on the cloud model and comes back in about a second.' },
+  { id: 'degraded', name: 'No reply', text: 'The cloud stops answering. The same check reruns on the laptop.' },
+  { id: 'offline', name: 'No network', text: 'Mars mode. The model on the laptop checks every step.' },
 ]
 
 // Size classes go after this, each with its own leading (tailwind-merge drops a leading set before a size).
@@ -176,9 +176,9 @@ export default function Landing() {
             </div>
           </nav>
           <div className={cn(above, 'flex max-w-[640px] flex-1 flex-col justify-center gap-8 py-16 max-md:justify-end')}>
-            <p className={eyebrow}>A care coach for Mars</p>
+            <p className={eyebrow}>Hands-on care coach for Mars</p>
             <h1 className={cn(headline, 'text-[clamp(48px,6.6vw,108px)] leading-[0.95]')}>SpaceRouter</h1>
-            <p className="max-w-[30ch] text-[clamp(20px,1.7vw,26px)] leading-snug">Hands-on care, coached step by step, when Earth is 20 minutes away.</p>
+            <p className="max-w-[30ch] text-[clamp(20px,1.7vw,26px)] leading-snug">Walks a crew member through treating an injury and checks every step from the camera.</p>
             <DemoButton className="self-start" />
           </div>
           <a
@@ -191,11 +191,11 @@ export default function Landing() {
         </section>
 
         {/* 2. How it works: the ship */}
-        <section id="how" data-scene="how" className={cn('flex min-h-svh items-center bg-card py-24 max-md:items-end max-md:pt-[60svh]', gutter)}>
+        <section id="how" data-scene="how" className={cn('flex min-h-svh items-center bg-background py-24 max-md:items-end max-md:pt-[60svh]', gutter)}>
           <div className={cn(above, 'flex w-full max-w-[640px] flex-col gap-10')}>
             <div className="flex flex-col gap-5">
               <p className={eyebrow}>How it works</p>
-              <h2 className={cn(headline, 'text-[clamp(40px,4.6vw,68px)] leading-[1.02]')}>One step. One question.</h2>
+              <h2 className={cn(headline, 'text-[clamp(40px,4.6vw,68px)] leading-[1.02]')}>Every step, checked</h2>
             </div>
             <Flashcards />
           </div>
@@ -207,16 +207,16 @@ export default function Landing() {
             <EarthLink />
             <div className="relative flex max-w-[460px] flex-col gap-5">
               <p className={eyebrow}>Earth link</p>
-              <h2 className={cn(headline, 'text-[clamp(40px,4.6vw,68px)] leading-[1.02]')}>Earth is 20 minutes away</h2>
+              <h2 className={cn(headline, 'text-[clamp(40px,4.6vw,68px)] leading-[1.02]')}>Earth follows every step</h2>
               <p className="max-w-[36ch] text-xl leading-snug text-muted-foreground">
-                No doctor can watch live. Every check and its photo travels to Earth as a hand-off record.
+                Every check and its photo streams home as it happens. Mission control sees it as soon as physics allows and sends feedback. The crew is never on their own.
               </p>
             </div>
           </div>
         </section>
 
         {/* 4. Routing: pinned while the link goes from connected to degraded to offline */}
-        <section id="routing" ref={routingRef} data-scene="routing" className="h-[300vh] bg-card">
+        <section id="routing" ref={routingRef} data-scene="routing" className="h-[300vh] bg-background">
           <div
             className={cn(
               above,
@@ -226,7 +226,7 @@ export default function Landing() {
           >
             <div className="flex flex-col gap-5">
               <p className={cn(eyebrow, 'max-md:hidden')}>Routing</p>
-              <h2 className={cn(headline, 'max-w-[14ch] text-[clamp(32px,3.6vw,54px)] leading-[1.02]')}>Works with or without a link</h2>
+              <h2 className={cn(headline, 'max-w-[14ch] text-[clamp(32px,3.6vw,54px)] leading-[1.02]')}>Cloud when it can. Laptop when it can't.</h2>
               <ol className="flex gap-6 md:gap-8" aria-label="Link state">
                 {STATES.map((s, i) => (
                   <li
@@ -237,7 +237,6 @@ export default function Landing() {
                       i === link ? 'border-foreground text-foreground' : 'border-border text-muted-foreground',
                     )}
                   >
-                    <span className="tabular-nums">0{i + 1}</span>
                     {s.name}
                   </li>
                 ))}
@@ -245,7 +244,7 @@ export default function Landing() {
               <p className="min-h-[2.8em] max-w-[34ch] text-lg leading-snug md:text-xl" aria-live="polite">
                 {state.text}
               </p>
-              <p className="text-sm font-semibold tracking-[0.14em] text-muted-foreground uppercase max-md:hidden">Either way, every check is queued for Earth</p>
+              <p className="text-sm font-semibold tracking-[0.14em] text-muted-foreground uppercase max-md:hidden">Either way, every check still goes to Earth</p>
             </div>
             <RoutingDiagram state={state.id} />
           </div>
@@ -255,7 +254,7 @@ export default function Landing() {
         <section id="footage" data-scene="footage" className={cn('flex min-h-svh flex-col justify-center gap-10 bg-background py-24', gutter)}>
           <div className={cn(above, 'flex flex-col gap-5')}>
             <p className={eyebrow}>In action</p>
-            <h2 className={cn(headline, 'text-[clamp(40px,4.6vw,68px)] leading-[1.02]')}>See a check</h2>
+            <h2 className={cn(headline, 'text-[clamp(40px,4.6vw,68px)] leading-[1.02]')}>See it run</h2>
           </div>
           {/* FOOTAGE SLOT: replace this frame's contents with the clip (16:9 <video>, bundled, no CDN). */}
           <div
@@ -268,10 +267,10 @@ export default function Landing() {
         </section>
 
         {/* 6. Closing */}
-        <section data-scene="closing" className={cn('flex min-h-svh flex-col bg-card', gutter)}>
+        <section data-scene="closing" className={cn('flex min-h-svh flex-col bg-background', gutter)}>
           <div className={cn(above, 'flex max-w-[640px] flex-1 flex-col justify-center gap-8 py-24')}>
-            <h2 className={cn(headline, 'text-[clamp(44px,5.4vw,84px)] leading-[0.96]')}>Ready when the link isn't</h2>
-            <p className="max-w-[34ch] text-xl leading-snug text-muted-foreground">Walk through a tourniquet, one checked step at a time.</p>
+            <h2 className={cn(headline, 'text-[clamp(44px,5.4vw,84px)] leading-[0.96]')}>Coached on Mars. Followed from Earth.</h2>
+            <p className="max-w-[34ch] text-xl leading-snug text-muted-foreground">Try it on an injury, one checked step at a time.</p>
             <DemoButton className="self-start" />
           </div>
           <footer className={cn(above, 'flex flex-wrap items-end justify-between gap-4 py-8 text-sm text-muted-foreground')}>

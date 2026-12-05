@@ -1,7 +1,7 @@
 // The landing's 3D layer: one transparent canvas between the section bands and the text. It holds
 // Mars (hero), the crew's ship (how it works) and a small Mars with the ship (Earth link). Each
-// keeps its place (scenes.ts); scrolling only crossfades them. Mars turns very slowly, nothing
-// else moves. Loaded lazily so three.js stays out of the landing's first chunk.
+// keeps its place (scenes.ts). Mars turns as you scroll (and drifts slowly at rest); the scenes
+// hand over between sections. Loaded lazily so three.js stays out of the landing's first chunk.
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { craftGeometry } from './craft'
@@ -10,7 +10,8 @@ import { placeFor, SCENES, type Item, type Mix } from './scenes'
 
 const FOV = 20
 const DIST = 12
-const SPIN = 0.5 // degrees per second: the only motion
+const SPIN = 0.5 // degrees per second of idle drift
+const SCROLL_SPIN = 40 // degrees per screen of scroll
 const BAKE_W = 4096
 const STRIP = 128 // rows baked per frame, so the bake never stalls the page
 const CRAFT_SPAN = 6.2 // the ship model's width in its own units
@@ -218,7 +219,7 @@ export default function Scene() {
       show(smallCraft.lines, m.small)
       ;(stars.material as THREE.ShaderMaterial).uniforms.uOpacity.value = m.stars
       show(stars, m.stars)
-      const turn = THREE.MathUtils.degToRad(spin)
+      const turn = THREE.MathUtils.degToRad(spin + (still.matches ? 0 : (window.scrollY / Math.max(1, vh)) * SCROLL_SPIN))
       mars.mesh.rotation.y = -Math.PI / 2 - THREE.MathUtils.degToRad(mars.lon) - turn
       smallMars.mesh.rotation.y = -Math.PI / 2 - THREE.MathUtils.degToRad(smallMars.lon) - turn
     }
