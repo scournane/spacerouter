@@ -85,6 +85,7 @@
   "steps": [
     {
       "id": "assess",
+      "show": "the whole arm, the glove and the red tape",
       "phase": "assess",
       "title": "Show the wound",
       "say": "Hold the arm across the camera. Keep the wound and the glove in view.",
@@ -97,6 +98,7 @@
     },
     {
       "id": "place",
+      "show": "the strap and the red tape together",
       "title": "Place the tourniquet",
       "say": "Wrap the strap two to three inches above the wound, toward the shoulder.",
       "question": "Is the bright strap wrapped around the arm on the SHOULDER side of the red tape, meaning on the side of the red tape AWAY from the glove, and not covering the red tape?",
@@ -109,6 +111,7 @@
     },
     {
       "id": "tighten",
+      "show": "the fastened strap, close up",
       "title": "Tighten and secure",
       "say": "Pull the strap tight and fasten it.",
       "question": "Is the bright strap fastened (buckled, tied, or the free end tucked) and pulled snug so the sleeve is visibly pinched in under it?",

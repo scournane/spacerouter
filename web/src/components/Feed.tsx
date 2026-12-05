@@ -117,15 +117,14 @@ export function ChatButton({ count, onClick }: { count: number; onClick: () => v
     <button
       type="button"
       onClick={onClick}
-      aria-label="Open the link to Earth"
-      className="absolute top-6 right-6 flex size-16 items-center justify-center rounded-full border border-border bg-card/90 shadow-lg backdrop-blur transition-[scale,background-color] duration-150 ease-(--ease-out-strong) hover:bg-accent active:scale-[0.95]"
+      aria-label="Open the chat with Earth and the coach"
+      className="absolute top-6 right-6 flex h-12 items-center gap-2 rounded-full border border-border bg-background/85 pr-2 pl-4 text-base font-medium shadow-lg backdrop-blur transition-[scale,background-color] duration-150 ease-(--ease-out-strong) hover:bg-accent active:scale-[0.96]"
     >
-      <MessageChatSquare size={28} />
-      {count > 0 && (
-        <span className="absolute -top-1 -right-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-foreground px-1.5 text-sm font-semibold text-background tabular-nums">
-          {count}
-        </span>
-      )}
+      <MessageChatSquare size={20} />
+      Chat
+      <span className="flex h-8 min-w-8 items-center justify-center rounded-full bg-foreground px-2 text-sm font-semibold text-background tabular-nums">
+        {count}
+      </span>
     </button>
   )
 }

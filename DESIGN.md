@@ -22,17 +22,28 @@ their meaning everywhere:
 | State | Color | Where |
 | --- | --- | --- |
 | PASS, step done | green `#30d158` | Verdict fill, done steps, pass verdicts and rings |
-| FIX, GET HELP, Mars mode | red `#ff453a` | Verdict fill, Mars mode badge, fix verdicts and rings |
-| CAN'T TELL | yellow `#ffd60a` | Verdict fill, warnings, can't-tell verdicts and rings |
+| FIX, GET HELP | red `#ff453a` | Verdict fill, fix verdicts and rings, the Restart confirm |
+| CAN'T TELL, Mars mode | yellow `#ffd60a` | Verdict fill, warnings, can't-tell verdicts and rings, the Mars mode dot |
 
 ## Shape and type
 
-- Radius is 14px (`--radius`). Chat bubbles and uplink cards are 20px; the chat box, small
-  buttons and tags are pills.
+- Radius is 14px (`--radius`). Chat bubbles and uplink cards are 20px, the step card 24px; buttons,
+  the chat box and tags are pills.
 - System font (`-apple-system`, SF Pro, Segoe UI). No web fonts, so it works offline in Mars mode.
 - Labels, tags and buttons are sentence case.
 - The camera page is read from about 3 m away, so its text stays large (the instruction card is
   30px). The Earth chat and injuries list use 15px body text and 12 to 14px metadata.
+
+## Camera page
+
+- One filled (off-white) button per screen for the thing to do next, like **Check my work**.
+  Choices are outlined.
+- The step card shows every step (done ones ticked, the current one lit), the step's instruction
+  as the headline, and the coach's latest note under it in its status color. Repeat replays the
+  instruction and turns into Stop while the coach talks.
+- A dashed frame says what the camera needs to see until you check.
+- Restart takes a second tap; intake has Back.
+- The injuries list on the left shows each injury with its step and last message.
 
 ## Earth chat
 
