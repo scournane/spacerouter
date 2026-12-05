@@ -29,7 +29,7 @@ async function readBody(req) {
 }
 
 // API contract: POST /api/check {stepId, image: dataURL, runId}
-//   -> {check_id, step_id, answer: "yes"|"no"|"cant_tell", reason, seen, point: [x,y] 0-1 or null, ms, model}
+//   -> {check_id, step_id, answer: "yes"|"no"|"cant_tell", reason, seen, point: [x,y] 0-1 or null, box: [x1,y1,x2,y2] 0-1 or null, ms, model}
 async function handleCheck(req, res) {
   const { stepId, image, runId } = await readBody(req);
   const protocol = await loadProtocol();
@@ -41,7 +41,7 @@ async function handleCheck(req, res) {
   const r = await askStep(protocol, step, b64);
   const out = {
     check_id: new Date().toISOString().replace(/[:.]/g, '-'),
-    step_id: step.id, answer: r.answer, reason: r.reason, seen: r.seen, point: r.point ?? null, ms: r.ms, model: r.model || config.model,
+    step_id: step.id, answer: r.answer, reason: r.reason, seen: r.seen, point: r.point ?? null, box: r.box ?? null, ms: r.ms, model: r.model || config.model,
     mode: r.mode, fell_back: r.fell_back,
   };
   console.log(`[check] ${step.id} -> ${r.answer} ${r.ms}ms ${r.mode}${r.fell_back ? ' (fell back)' : ''} | ${r.seen || r.reason}`);
