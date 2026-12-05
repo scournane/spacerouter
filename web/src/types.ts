@@ -43,3 +43,5 @@ export type Phase = 'idle' | 'running' | 'help' | 'done'
 export type VerdictKind = 'idle' | 'checking' | 'pass' | 'fix' | 'unsure' | 'help' | 'done'
 
 export type Verdict = { kind: VerdictKind; title?: string; reason?: string }
+
+export type RunCheck = { stepTitle: string; answer: Answer; reason: string; image: string | null; at: string }

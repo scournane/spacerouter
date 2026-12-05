@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera01, RefreshCcw01, Signal01 } from '@untitledui/icons'
 import { Button } from '@/components/ui/button'
-import { Caption, EarthPanel, Header, StepPanel, VerdictPanel } from '@/components/Panels'
+import { cn } from '@/lib/utils'
+import { Caption, EarthPanel, Header, RunRecord, StartScreen, StepPanel, VerdictBanner } from '@/components/Panels'
 import { useCamera } from '@/hooks/useCamera'
 import { useEarth } from '@/hooks/useEarth'
 import { getHealth, getProtocol, postCheck, setMars } from '@/lib/api'
 import { speak, stopSpeech, unlockSpeech } from '@/lib/speech'
-import type { Health, Phase, Protocol, Verdict } from '@/types'
+import type { Health, Phase, Protocol, RunCheck, Verdict } from '@/types'
 
 const EARTH_DELAY_MIN = 20
 const MAX_STRIKES = 2
@@ -22,6 +23,8 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [lastMs, setLastMs] = useState<number | null>(null)
   const [lastLocal, setLastLocal] = useState(false)
+  const [checks, setChecks] = useState<RunCheck[]>([])
+  const [summary, setSummary] = useState('')
 
   // Per-run bookkeeping. Reset swaps in a new object, so a check that was in flight
   // when Reset was pressed sees a different run and drops its result.
@@ -86,7 +89,7 @@ export default function App() {
 
     myRun.busy = true
     setBusy(true)
-    setVerdict({ kind: 'checking', title: 'Checking…', reason: step.title })
+    setVerdict({ kind: 'checking', title: 'Checking…' })
     const image = camera.grabFrame()
     const r = image
       ? await postCheck(step.id, image, myRun.id)
@@ -96,6 +99,8 @@ export default function App() {
     setBusy(false)
     setLastMs(r.ms)
     setLastLocal(r.mode === 'local')
+    const at = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+    setChecks(list => [...list, { stepTitle: step.title, answer: r.answer, reason: r.reason, image, at }])
 
     if (r.answer === 'yes') {
       setVerdict({ kind: 'pass', title: 'Pass', reason: r.reason || step.pass })
@@ -112,7 +117,7 @@ export default function App() {
       myRun.strikes[step.id] = (myRun.strikes[step.id] ?? 0) + 1
       if (myRun.strikes[step.id] >= MAX_STRIKES) {
         setPhase('help')
-        setVerdict({ kind: 'help', title: 'Stop. Get help.', reason: r.reason })
+        setVerdict({ kind: 'help', title: 'Get help', reason: r.reason })
         say(protocol.get_help)
       } else {
         setVerdict({ kind: 'fix', title: 'Fix', reason: r.reason })
@@ -131,11 +136,8 @@ export default function App() {
     const at = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
     const n = protocol.steps.length
     const fixes = run.current.fixes
-    setVerdict({
-      kind: 'done',
-      title: 'Complete',
-      reason: `Tourniquet on at ${at}. ${n} of ${n} steps checked, ${fixes} correction${fixes === 1 ? '' : 's'}.`,
-    })
+    setVerdict({ kind: 'done', title: 'Complete' })
+    setSummary(`Tourniquet on at ${at}. ${n} of ${n} steps checked, ${fixes} correction${fixes === 1 ? '' : 's'}.`)
     const earthLine = earth.running ? ` Earth's reply is still ${earth.leftInWords()} away.` : ''
     say(`${protocol.done.say}${earthLine}`)
   }
@@ -148,6 +150,8 @@ export default function App() {
     setIndex(0)
     setBusy(false)
     setLastMs(null)
+    setChecks([])
+    setSummary('')
     setVerdict({ kind: 'idle' })
     setCaption(START_CAPTION)
   }
@@ -159,13 +163,15 @@ export default function App() {
       <Header health={health} reviewStatus={protocol?.review_status ?? ''} onToggleMars={toggleMars} />
 
       <main className="grid min-h-0 grid-cols-[1fr_420px] gap-4 px-6 pt-4">
-        <section className="min-h-0 overflow-hidden rounded-xl bg-black">
-          <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-contain" />
+        <section className="relative min-h-0 overflow-hidden bg-black">
+          <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
+          {phase === 'idle' && verdict.kind === 'idle' && <StartScreen />}
+          <VerdictBanner verdict={verdict} />
+          {phase === 'done' && <RunRecord checks={checks} summary={summary} />}
         </section>
-        <aside className="flex min-h-0 flex-col gap-3">
+        <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto">
           <EarthPanel msLeft={earth.msLeft} lastMs={lastMs} local={lastLocal} />
           {protocol && <StepPanel steps={protocol.steps} index={index} phase={phase} />}
-          <VerdictPanel verdict={verdict} />
         </aside>
       </main>
 
@@ -173,17 +179,35 @@ export default function App() {
         <Caption text={caption} />
       </div>
 
-      <nav className="flex gap-3 px-6 pt-4 pb-5">
-        <Button variant="outline" className="h-16 gap-2 px-6 text-xl" onClick={onCallEarth} disabled={earth.running}>
+      <nav className="flex gap-4 px-6 pt-4 pb-5">
+        <OutlineButton onClick={onCallEarth} disabled={earth.running}>
           <Signal01 size={22} /> Call Earth
-        </Button>
-        <Button className="h-16 flex-1 gap-2 text-2xl font-semibold" onClick={onCheck} disabled={!canCheck}>
+        </OutlineButton>
+        <OutlineButton onClick={onCheck} disabled={!canCheck} primary>
           <Camera01 size={26} /> {busy ? 'Checking…' : 'Check my work'}
-        </Button>
-        <Button variant="outline" className="h-16 gap-2 px-6 text-xl" onClick={onReset}>
+        </OutlineButton>
+        <OutlineButton onClick={onReset}>
           <RefreshCcw01 size={22} /> Reset
-        </Button>
+        </OutlineButton>
       </nav>
     </div>
+  )
+}
+
+function OutlineButton({
+  primary,
+  className,
+  ...props
+}: React.ComponentProps<typeof Button> & { primary?: boolean }) {
+  return (
+    <Button
+      variant="outline"
+      className={cn(
+        'h-16 gap-3 rounded-(--radius) border-foreground bg-transparent px-7 text-lg tracking-[0.1em] uppercase hover:bg-foreground/10 disabled:border-faint disabled:opacity-100 disabled:text-faint',
+        primary && 'flex-1 border-2 text-2xl font-semibold',
+        className,
+      )}
+      {...props}
+    />
   )
 }

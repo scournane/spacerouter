@@ -1,9 +1,13 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "@fontsource/barlow/400.css";
+@import "@fontsource/barlow/500.css";
+@import "@fontsource/barlow/600.css";
+@import "@fontsource/barlow/700.css";
 
 @theme inline {
-  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Barlow", system-ui, sans-serif;
   --font-heading: var(--font-sans);
 
   --color-background: var(--background);
@@ -36,31 +40,31 @@
   --radius-2xl: calc(var(--radius) * 1.8);
 }
 
-/* One dark theme for the booth screen. Hierarchy comes from opacity and hairlines. */
+/* Mission-control readout (see DESIGN.md): black, off-white, hairlines. Color only for status. */
 :root {
-  --background: #08090c;
-  --foreground: #ede9df;
-  --card: #0e1013;
-  --card-foreground: #ede9df;
-  --popover: #0e1013;
-  --popover-foreground: #ede9df;
-  --primary: #ede9df;
-  --primary-foreground: #08090c;
-  --secondary: #14171b;
-  --secondary-foreground: #ede9df;
-  --muted: #14171b;
-  --muted-foreground: rgb(237 233 223 / 0.64);
-  --faint: rgb(237 233 223 / 0.4);
-  --accent: #14171b;
-  --accent-foreground: #ede9df;
-  --destructive: #a33c3c;
-  --border: rgb(237 233 223 / 0.1);
-  --input: rgb(237 233 223 / 0.24);
-  --ring: rgb(237 233 223 / 0.4);
-  --pass: #2f7d4c;
-  --fix: #a33c3c;
-  --unsure: #9a7a35;
-  --radius: 0.375rem;
+  --background: #000000;
+  --foreground: #f0f0fa;
+  --card: #000000;
+  --card-foreground: #f0f0fa;
+  --popover: #000000;
+  --popover-foreground: #f0f0fa;
+  --primary: #f0f0fa;
+  --primary-foreground: #000000;
+  --secondary: #000000;
+  --secondary-foreground: #f0f0fa;
+  --muted: #0b0b0d;
+  --muted-foreground: #9a9aa3;
+  --faint: #545457;
+  --accent: #111114;
+  --accent-foreground: #f0f0fa;
+  --destructive: #e5484d;
+  --border: #404040;
+  --input: #545457;
+  --ring: #f0f0fa;
+  --pass: #2ea043;
+  --fix: #e5484d;
+  --unsure: #d29922;
+  --radius: 4px;
 }
 
 @layer base {
@@ -76,3 +80,10 @@
     @apply bg-background text-foreground font-sans antialiased;
   }
 }
+
+@layer components {
+  .label {
+    @apply text-sm font-medium tracking-[0.1em] uppercase;
+  }
+}
+
