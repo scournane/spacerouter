@@ -1,0 +1,89 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource/barlow/400.css";
+@import "@fontsource/barlow/500.css";
+@import "@fontsource/barlow/600.css";
+@import "@fontsource/barlow/700.css";
+
+@theme inline {
+  --font-sans: "Barlow", system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-faint: var(--faint);
+  --color-pass: var(--pass);
+  --color-fix: var(--fix);
+  --color-unsure: var(--unsure);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+/* Mission-control readout (see DESIGN.md): black, off-white, hairlines. Color only for status. */
+:root {
+  --background: #000000;
+  --foreground: #f0f0fa;
+  --card: #000000;
+  --card-foreground: #f0f0fa;
+  --popover: #000000;
+  --popover-foreground: #f0f0fa;
+  --primary: #f0f0fa;
+  --primary-foreground: #000000;
+  --secondary: #000000;
+  --secondary-foreground: #f0f0fa;
+  --muted: #0b0b0d;
+  --muted-foreground: #9a9aa3;
+  --faint: #545457;
+  --accent: #111114;
+  --accent-foreground: #f0f0fa;
+  --destructive: #e5484d;
+  --border: #404040;
+  --input: #545457;
+  --ring: #f0f0fa;
+  --pass: #2ea043;
+  --fix: #e5484d;
+  --unsure: #d29922;
+  --radius: 4px;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    @apply h-full;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
+
+@layer components {
+  .label {
+    @apply text-sm font-medium tracking-[0.1em] uppercase;
+  }
+}
+

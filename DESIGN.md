@@ -36,14 +36,15 @@ Disabled buttons switch to the Dim Steel outline.
 feed. Give it the most space and no rounded corners. Don't add photos or illustrations.
 
 **Fonts have to work offline.** Mars mode runs with no internet, so never load fonts from a CDN
-(Google Fonts included). Either commit the font files to `public/fonts/` and use `@font-face`
-(Barlow and D-DIN are both open-license), or fall back to `system-ui`.
+(Google Fonts included). Barlow is installed from npm (`@fontsource/barlow`) and bundled into the
+build, so it works with no connection.
 
 **It's our product, in a mission-control style.** No SpaceX name, logo, wordmark or photography
 anywhere in the app. The header says Flight Surgeon.
 
-**Motion:** no shadows, gradients or glows. The only animation is the GET HELP pulse, because it's
-an alarm.
+**Motion:** no shadows, gradients, glows or pulsing. GET HELP is a solid red fill.
+
+**Icons:** Untitled UI (`@untitledui/icons`) only, at 1.5-2px stroke in Star White or the status color.
 
 ---
 

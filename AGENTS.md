@@ -8,3 +8,5 @@ Read README.md first. Before any UI change, read DESIGN.md and follow it.
 - Stay in your user's files (see README). Work on a branch, never commit to `main`.
 - Keep diffs small. Update the README status when something meaningful changes.
 - UI follows DESIGN.md: black and off-white, color only for PASS/FIX/CAN'T TELL, booth-size text, no web fonts.
+- Icons come only from `@untitledui/icons`. No emoji as icons, no other icon sets.
+- Components come from shadcn/ui, restyled with the DESIGN.md tokens in `web/src/index.css`.
