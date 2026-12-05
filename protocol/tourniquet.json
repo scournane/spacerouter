@@ -4,10 +4,10 @@
   "review_status": "NEEDS REVIEW",
   "review_note": "Drafted by non-clinician students from general public bleeding-control training concepts (2-3 in / 5-8 cm above the wound toward the heart, not on the wound, pull tight). Must be checked by someone medically trained. Training only, not clinical decision support.",
   "setup": {
-    "prop": "Rolled towel in a light sleeve = the arm. A glove on one end = the HAND end. The other end = the SHOULDER end.",
-    "wound": "Red tape around the middle of the arm.",
-    "tourniquet": "A brightly colored strap.",
-    "camera": "Whole prop arm across the frame, glove and both ends visible.",
+    "prop": "An arm (a prop or a real arm). The hand is the HAND end. The other end is the SHOULDER end.",
+    "wound": "Red tape or a red marking on the arm.",
+    "tourniquet": "A band of paper or cloth (any color) wrapped around the arm.",
+    "camera": "The wound in view, with some of the arm on both sides of it.",
     "colors": {
       "note": "Colors the live tracker looks for. hue in degrees (a range like [345, 4] wraps through red), sat and val from 0 to 1, area as fractions of the frame. grow is a looser color that only widens a blob already found. Set hand to null to turn the glove marks off.",
       "wound": {
@@ -85,25 +85,25 @@
   "steps": [
     {
       "id": "assess",
-      "show": "the whole arm, the glove and the red tape",
+      "show": "the wound on the arm",
       "phase": "assess",
       "title": "Show the wound",
-      "say": "Hold the arm across the camera. Keep the wound and the glove in view.",
-      "question": "Is the red tape (the wound) clearly visible on the prop arm, with the glove (hand end) also in view?",
-      "fix": "Show the whole arm. Keep the wound and the glove in view.",
+      "say": "Show the wound to the camera.",
+      "question": "Is the red wound (red tape or a red marking) clearly visible on the arm?",
+      "fix": "Bring the wound into view.",
       "pass": "I see the wound. Now the tourniquet.",
       "visual": {
-        "caption": "Find the wound. The glove is the hand end, the other end is the shoulder."
+        "caption": "Find the wound. The hand end and the shoulder end set the sides."
       }
     },
     {
       "id": "place",
-      "show": "the strap and the red tape together",
+      "show": "the band and the wound together",
       "title": "Place the tourniquet",
-      "say": "Wrap the strap two to three inches above the wound, toward the shoulder.",
-      "question": "Is the bright strap wrapped around the arm on the SHOULDER side of the red tape, meaning on the side of the red tape AWAY from the glove, and not covering the red tape?",
-      "fix": "Move the strap off the wound, two to three inches toward the shoulder.",
-      "pass": "Good. The strap is above the wound.",
+      "say": "Wrap the band around the arm just below the wound, toward the elbow.",
+      "question": "Is the red wound visible and NOT covered, with paper or cloth (white paper or a paper towel counts, even if it looks like a cuff) on the arm on the side of the wound away from the hand, toward the elbow?",
+      "fix": "Move it down, off the wound.",
+      "pass": "Good. It's off the wound, on the right side.",
       "phase": "treat",
       "visual": {
         "caption": "Slide the strap off the wound, two to three inches toward the shoulder."
@@ -111,11 +111,11 @@
     },
     {
       "id": "tighten",
-      "show": "the fastened strap, close up",
+      "show": "the band wrapped around the arm",
       "title": "Tighten and secure",
-      "say": "Pull the strap tight and fasten it.",
-      "question": "Is the bright strap fastened (buckled, tied, or the free end tucked) and pulled snug so the sleeve is visibly pinched in under it?",
-      "fix": "Pull it tighter and fasten the end so it can't slip.",
+      "say": "Pull the band snug around the arm.",
+      "question": "Is there any white paper, paper towel or cloth on the arm, including a white cuff-like band near the elbow or wrist?",
+      "fix": "Wrap the band all the way around the arm.",
       "pass": "Good. Tight and secured.",
       "phase": "treat",
       "visual": {
@@ -146,13 +146,13 @@
     "report": "The full report reaches Earth in 20 minutes."
   },
   "get_help": "Stop. Two checks failed. Get help from someone trained before you go on.",
-  "cant_tell": "I can't see clearly. Show the whole arm and the glove, then check again.",
+  "cant_tell": "I can't see clearly. Show the wound, then check again.",
   "overlay": {
     "timer_step": "tighten",
     "timer": "Tourniquet on",
     "applied_at": "Tourniquet on at",
     "wound": "Wound",
     "hand": "Hand end",
-    "frame_hint": "Move the whole arm into view"
+    "frame_hint": "Show the wound"
   }
 }

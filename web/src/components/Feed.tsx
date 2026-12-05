@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowUp, CheckCircle, Cube01, HelpCircle, MessageChatSquare, Microphone01, Recording02, Send01, StopCircle, XClose, XCircle } from '@untitledui/icons'
 import type { VoiceMode } from '@/lib/dictation'
 import { dictate, joinText, speechSupported, type Dictation } from '@/lib/stt'
-import { EARTH_ONE_WAY_MIN, EARTH_ONE_WAY_MS } from '@/lib/earth'
+import { EARTH_ONE_WAY_MS } from '@/lib/earth'
 import { stopSpeech } from '@/lib/speech'
 import { cn } from '@/lib/utils'
 import { onScreen, ringAround } from '@/lib/videoMap'
@@ -60,7 +60,8 @@ function Transmit({ progress }: { progress: number }) {
   )
 }
 
-// An update sent to Earth: transmission status, then title and verdict, photo, one detail sentence, metadata.
+// An update sent to Earth: transmission status, then title and verdict, photo, one detail sentence, and
+// metadata only where it adds something (checks have none).
 function Uplink({ item, now }: { item: FeedItem; now: number }) {
   const Icon = TONE_ICON[item.tone]
   const progress = Math.min(1, (now - item.at) / EARTH_ONE_WAY_MS)
@@ -342,6 +343,8 @@ export function Feed({
     if (open && el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
   }, [items.length, open, sending])
 
+  // Only the latest step instruction keeps View details; older ones are just text.
+  const lastStep = details ? [...items].reverse().find(i => i.kind === 'ai' && i.stepId)?.id : undefined
 
   return (
     <aside
@@ -355,7 +358,6 @@ export function Feed({
       <div className="flex items-center gap-3 px-4 pt-4 pb-3">
         <div className="min-w-0">
           <div className="text-base font-semibold">Link to Earth</div>
-          <div className="text-sm text-muted-foreground tabular-nums">{EARTH_ONE_WAY_MIN} min signal delay</div>
         </div>
         <button
           type="button"
@@ -376,12 +378,12 @@ export function Feed({
               className={cn(
                 'animate-in fade-in slide-in-from-bottom-2 w-fit max-w-[85%] rounded-[20px] px-4 py-2.5 text-[15px] leading-relaxed duration-300',
                 item.kind === 'crew' ? 'ml-auto rounded-br-md bg-foreground text-background' : 'rounded-bl-md bg-muted',
-                shown === item.id && 'w-full max-w-none',
+                shown === item.id && item.id === lastStep && 'w-full max-w-none',
               )}
             >
-              <span className="sr-only">{item.kind === 'crew' ? 'Crew: ' : 'Flight Surgeon: '}</span>
+              <span className="sr-only">{item.kind === 'crew' ? 'Crew: ' : 'Coach: '}</span>
               {item.text}
-              {item.kind === 'ai' && item.stepId && details && (
+              {item.id === lastStep && details && (
                 <StepDetails item={item} details={details} expanded={shown === item.id && open} onToggle={() => setShown(s => (s === item.id ? null : item.id))} />
               )}
             </div>
