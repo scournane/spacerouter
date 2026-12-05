@@ -45,9 +45,11 @@ Mars mode before the demo so it's warm.
 
 ## Typing to the coach
 
-The **Ask the coach** box on the right takes a typed question (Enter sends it). The answer shows
-as the caption and is spoken, from the cloud model normally and from the laptop in Mars mode,
-with the same fallback as checks. Typing an "m" in the box doesn't flip Mars mode.
+Open the chat (the round button at the top right of the camera) and type in the box at the
+bottom; Enter sends it. Your question shows as a Crew message, and the answer as a Flight
+Surgeon message that's also captioned and spoken. It comes from the cloud model normally and
+from the laptop in Mars mode, with the same fallback as checks. Typing an "m" in the box
+doesn't flip Mars mode.
 
 The model may only restate the protocol. Anything it doesn't cover (doses, medicines, other
 injuries) gets "That's outside this training step. Ask the flight surgeon on Earth."

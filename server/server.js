@@ -29,7 +29,7 @@ async function readBody(req) {
 }
 
 // API contract: POST /api/check {stepId, image: dataURL, runId}
-//   -> {check_id, step_id, answer: "yes"|"no"|"cant_tell", reason, seen, ms, model}
+//   -> {check_id, step_id, answer: "yes"|"no"|"cant_tell", reason, seen, point: [x,y] 0-1 or null, ms, model}
 async function handleCheck(req, res) {
   const { stepId, image, runId } = await readBody(req);
   const protocol = await loadProtocol();
@@ -41,7 +41,7 @@ async function handleCheck(req, res) {
   const r = await askStep(protocol, step, b64);
   const out = {
     check_id: new Date().toISOString().replace(/[:.]/g, '-'),
-    step_id: step.id, answer: r.answer, reason: r.reason, seen: r.seen, ms: r.ms, model: r.model || config.model,
+    step_id: step.id, answer: r.answer, reason: r.reason, seen: r.seen, point: r.point ?? null, ms: r.ms, model: r.model || config.model,
     mode: r.mode, fell_back: r.fell_back,
   };
   console.log(`[check] ${step.id} -> ${r.answer} ${r.ms}ms ${r.mode}${r.fell_back ? ' (fell back)' : ''} | ${r.seen || r.reason}`);
@@ -96,7 +96,7 @@ http.createServer(async (req, res) => {
     send(res, 500, { error: err.message });
   }
 }).listen(PORT, () => {
-  console.log(`Flight Surgeon on http://localhost:${PORT}  provider=${config.provider} model=${config.model || '(unset)'}  on-device=${offline.local.model}`);
+  console.log(`Flight Surgeon on http://localhost:${PORT}  provider=${config.provider} model=${config.model || '(unset)'}  on-device=${offline.local.model}  questions=${offline.localChat.model}`);
   if (!existsSync(path.join(PUBLIC, 'index.html'))) console.warn('  ! Frontend not built yet: run `npm run setup` once, then `npm run build`');
   const p = configProblem();
   if (p) console.warn(`  ! ${p}`);

@@ -6,9 +6,6 @@
 @import "@fontsource/barlow/600.css";
 @import "@fontsource/barlow/700.css";
 
-/* Laptop-height screens (e.g. 1280x800): the right column tightens so it fits without scrolling. */
-@custom-variant short (@media (max-height: 860px));
-
 @theme inline {
   --font-sans: "Barlow", system-ui, sans-serif;
   --font-heading: var(--font-sans);
