@@ -312,13 +312,13 @@ export type CardStatus = { tone: 'pass' | 'fix' | 'unsure' | 'hold' | 'checking'
 
 const NEUTRAL_TAG = 'bg-foreground text-background'
 const STATUS_TAG = { pass: 'bg-pass text-foreground', fix: 'bg-fix text-foreground', unsure: 'bg-unsure text-background', hold: NEUTRAL_TAG, checking: NEUTRAL_TAG } as const
-const STATUS_EDGE = { pass: 'bg-pass', fix: 'bg-fix', unsure: 'bg-unsure', hold: 'bg-foreground', checking: 'bg-foreground' } as const
+const STATUS_EDGE = { pass: 'border-pass', fix: 'border-fix', unsure: 'border-unsure', hold: 'border-border', checking: 'border-border' } as const
 const STATUS_ICON = { pass: CheckCircle, fix: XCircle, unsure: HelpCircle, hold: Camera01, checking: Loading02 } as const
 
 // The bottom card while treating, and the only place a verdict shows on the camera: the step title
 // and how far along you are (any number of steps), then the instruction and the actions on one row
 // where they fit. During the hold-still count and after a check, the card takes the state's color
-// on its top edge and a small tag, and the verdict's line (the pass line, the correction, or
+// on its outline and a small tag, and the verdict's line (the pass line, the correction, or
 // "can't see") takes the instruction's place. The model's own reason stays in the chat.
 // hint: one small line under the instruction (how to check, or what hands-free is hearing).
 export function StepCard({
@@ -352,8 +352,13 @@ export function StepCard({
   const headline = status?.text ?? step?.say
   const Icon = status && STATUS_ICON[status.tone]
   return (
-    <div className={cn('absolute bottom-6 left-6 overflow-hidden rounded-[24px] border border-border bg-background px-7 pt-5 pb-6 transition-[right] duration-300 ease-(--ease-out-strong) motion-reduce:transition-none', right)}>
-      <span aria-hidden className={cn('absolute inset-x-0 top-0 h-1 transition-colors duration-300', status ? STATUS_EDGE[status.tone] : 'bg-transparent')} />
+    <div
+      className={cn(
+        'absolute bottom-6 left-6 overflow-hidden rounded-[24px] border-2 bg-background px-7 pt-5 pb-6 transition-[right,border-color] duration-300 ease-(--ease-out-strong) motion-reduce:transition-none',
+        status ? STATUS_EDGE[status.tone] : 'border-border',
+        right,
+      )}
+    >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-lg">
         {status && Icon && (
           <span key={status.tone} role="status" className={cn('animate-in fade-in flex items-center gap-1.5 rounded-full px-3 py-0.5 font-semibold tabular-nums duration-300', STATUS_TAG[status.tone])}>
