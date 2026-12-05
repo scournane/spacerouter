@@ -17,7 +17,9 @@ export function buildSystemPrompt(protocol) {
     'Reply with ONLY this JSON, no markdown:',
     '{"seen": "<one sentence: where the glove, red tape and strap are along the arm>",',
     ' "answer": "yes" | "no" | "cant_tell",',
-    ' "reason": "<max 12 words, plain words a trainee understands, e.g. \'Strap is on the glove side of the wound.\'>"}',
+    ' "reason": "<max 12 words, plain words a trainee understands, e.g. \'Strap is on the glove side of the wound.\'>",',
+    ' "point": [x, y] or null}',
+    'point = where you looked: the strap if visible, else the red tape. x and y are fractions (0 to 1) of the image width and height, measured from the top-left. null if neither is visible.',
   ].join('\n');
 }
 
@@ -30,7 +32,9 @@ export function parseAnswer(text) {
   try {
     const obj = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
     const answer = ['yes', 'no', 'cant_tell'].includes(obj.answer) ? obj.answer : 'cant_tell';
-    return { answer, reason: String(obj.reason || ''), seen: String(obj.seen || '') };
+    const p = obj.point;
+    const point = Array.isArray(p) && p.length === 2 && p.every(n => typeof n === 'number' && n >= 0 && n <= 1) ? p : null;
+    return { answer, reason: String(obj.reason || ''), seen: String(obj.seen || ''), point };
   } catch {
     return { answer: 'cant_tell', reason: 'Model reply was not valid JSON', seen: '' };
   }

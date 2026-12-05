@@ -9,14 +9,85 @@
     "tourniquet": "A brightly colored strap.",
     "camera": "Whole prop arm across the frame, glove and both ends visible."
   },
+  "intake": [
+    {
+      "id": "patient",
+      "question": "Who is injured?",
+      "options": [
+        {
+          "label": "A crewmate"
+        },
+        {
+          "label": "Me"
+        }
+      ]
+    },
+    {
+      "id": "what",
+      "question": "What happened?",
+      "options": [
+        {
+          "label": "Heavy bleeding from an arm or leg"
+        },
+        {
+          "label": "Something else",
+          "stop": true
+        }
+      ]
+    },
+    {
+      "id": "where",
+      "question": "Where is the bleeding?",
+      "options": [
+        {
+          "label": "Left arm"
+        },
+        {
+          "label": "Right arm"
+        },
+        {
+          "label": "Left leg"
+        },
+        {
+          "label": "Right leg"
+        }
+      ]
+    },
+    {
+      "id": "when",
+      "question": "When did it start?",
+      "options": [
+        {
+          "label": "Just now"
+        },
+        {
+          "label": "In the last 10 minutes"
+        },
+        {
+          "label": "Longer ago"
+        }
+      ]
+    }
+  ],
+  "intake_stop": "This training covers heavy bleeding from an arm or leg only. Get help from someone trained.",
   "steps": [
+    {
+      "id": "assess",
+      "phase": "assess",
+      "title": "Show the wound",
+      "say": "Show me the injured arm. Hold it across the camera so I can see the wound and the glove.",
+      "question": "Is the red tape (the wound) clearly visible on the prop arm, with the glove (hand end) also in view?",
+      "fix": "Hold the whole arm across the camera, wound and glove both in view.",
+      "pass": "I see the wound. Starting the tourniquet steps."
+    },
     {
       "id": "place",
       "title": "Place the tourniquet",
       "say": "Wrap the strap two to three inches above the wound, toward the shoulder.",
       "question": "Is the bright strap wrapped around the arm on the SHOULDER side of the red tape, meaning on the side of the red tape AWAY from the glove, and not covering the red tape?",
       "fix": "Move the strap above the wound: two to three inches toward the shoulder, off the wound.",
-      "pass": "Good. That's above the wound."
+      "pass": "Good. That's above the wound.",
+      "phase": "treat"
     },
     {
       "id": "tighten",
@@ -24,7 +95,8 @@
       "say": "Now pull the strap tight and fasten it.",
       "question": "Is the bright strap fastened (buckled, tied, or the free end tucked) and pulled snug so the sleeve is visibly pinched in under it?",
       "fix": "Pull the strap tighter and fasten the end so it can't loosen.",
-      "pass": "Good. The tourniquet is tight and secured."
+      "pass": "Good. The tourniquet is tight and secured.",
+      "phase": "treat"
     }
   ],
   "done": {

@@ -45,8 +45,9 @@ Mars mode before the demo so it's warm.
 
 ## Typing to the coach
 
-The **Ask the coach** box on the right takes a typed question (Enter sends it). The answer shows
-as the caption and is spoken, from the cloud model normally and from the laptop in Mars mode,
+The **Ask the coach** box at the bottom of the slide-out chat takes a typed question (Enter sends
+it). The question and answer show in the chat and the answer is spoken, from the cloud model
+normally and from the laptop in Mars mode,
 with the same fallback as checks. Typing an "m" in the box doesn't flip Mars mode.
 
 The model may only restate the protocol. Anything it doesn't cover (doses, medicines, other
