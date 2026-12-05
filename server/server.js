@@ -132,7 +132,7 @@ http.createServer(async (req, res) => {
     send(res, 500, { error: err.message });
   }
 }).listen(PORT, () => {
-  console.log(`Flight Surgeon on http://localhost:${PORT}  provider=${config.provider} model=${config.model || '(unset)'}  on-device=${offline.local.model}  questions=${offline.localChat.model}`);
+  console.log(`SpaceRouter on http://localhost:${PORT}  provider=${config.provider} model=${config.model || '(unset)'}  on-device=${offline.local.model}  questions=${offline.localChat.model}`);
   if (!existsSync(path.join(PUBLIC, 'index.html'))) console.warn('  ! Frontend not built yet: run `npm run setup` once, then `npm run build`');
   const p = configProblem();
   if (p) console.warn(`  ! ${p}`);

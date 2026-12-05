@@ -25,6 +25,7 @@ import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { EARTH_ONE_WAY_MS } from '@/lib/earth'
 import type { FeedItem, Health, RunCheck, Step } from '@/types'
+import { Logo } from '@/components/Logo'
 
 export function TopBar({
   health,
@@ -44,7 +45,7 @@ export function TopBar({
   }, [confirming])
   return (
     <header className="flex items-center gap-6 border-b px-6 py-3">
-      <span className="mr-auto text-xl font-semibold">Flight Surgeon</span>
+      <Logo className="mr-auto text-xl" />
 
       <RouteIsland health={health} onToggleMars={onToggleMars} />
       <button
@@ -94,9 +95,9 @@ export function StartPage({
   return (
     <div className="absolute inset-0 grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-center gap-16 bg-background px-16">
       <div className="max-w-[620px]">
-        <div className="text-[64px] leading-none font-bold tracking-tight">Flight Surgeon</div>
+        <div className="text-[64px] leading-none font-bold tracking-tight">SpaceRouter</div>
         <p className="mt-6 text-2xl leading-snug">
-          Flight Surgeon watches your hands through the camera and checks each step as you treat an injury.
+          SpaceRouter watches your hands through the camera and checks each step as you treat an injury.
           If something is off, it tells you how to fix it right away, and it keeps doctors on Earth updated as you work.
         </p>
         <BigButton variant="primary" onClick={onStart} disabled={!ready} className="mt-12 px-12 text-2xl">

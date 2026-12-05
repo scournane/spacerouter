@@ -1,6 +1,6 @@
-# Flight Surgeon
+# SpaceRouter
 
-Flight Surgeon is an AI coach that watches hands-on work through a camera and corrects mistakes
+SpaceRouter is an AI coach that watches hands-on work through a camera and corrects mistakes
 as they happen. Our demo walks a trainee through applying a tourniquet to a prop arm, set on a
 Mars mission where a message to Earth takes about 20 minutes, so there is no doctor to call.
 
