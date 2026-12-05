@@ -9,7 +9,7 @@ This is a training tool, not clinical decision support. It runs on a cloud visio
 ## How it works
 
 The trainee presses **Call Earth**, which starts a 20-minute countdown for a reply from Earth.
-The app then reads out the first instruction and shows it as a caption.
+The app then reads out the first instruction and shows it in the step list on the left.
 
 After each step, the trainee presses **Check my work**. The browser takes a still photo from the
 webcam and sends it to our Node server, which asks the vision model a single yes/no question about
@@ -75,7 +75,10 @@ Then open a pull request on GitHub and merge it once the app still runs. Feature
 
 The app runs as one flow: a start page with a systems check (camera, network, cloud AI,
 on-device AI, Earth link), a short intake survey, then the camera page for Assess and Treat,
-and a hand-off record at the end. A chat button on the camera page slides out the link to Earth:
+and a hand-off record at the end. On the camera page a step rail on the left shows done steps as
+one line each, the current step in one box with its instruction and the Check button, and upcoming
+steps dimmed. Scrolling the rail or pressing Up/Down opens another step to read for a few seconds.
+The camera keeps the frame's 16:9 shape so the crew sees the whole frame the AI sees. A chat button on the camera page slides out the link to Earth:
 what the AI said, what the crew did, and every photo and finding sent to Earth, with a ring
 where the AI looked and a 20 minute travel time. Each coach instruction has a **View details**
 button that opens a looping 3D arm showing how to do that step (three.js, bundled, works

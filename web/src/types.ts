@@ -31,6 +31,8 @@ export type Protocol = {
   intake_stop: string
   steps: Step[]
   done: { say: string; after_care: string[] }
+  // Lines about the Earth link: intake goes into the chat when the steps start, report is spoken at the hand-off.
+  earth: { intake: string; report: string }
   get_help: string
   cant_tell: string
   // Words drawn over the camera. timer_step: the step whose pass starts the tourniquet timer.

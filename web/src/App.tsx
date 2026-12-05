@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera01 } from '@untitledui/icons'
 import { ChatButton, Feed } from '@/components/Feed'
 import { Overlay } from '@/components/Overlay'
+import { StepRail } from '@/components/StepRail'
 import {
-  ActionCard,
-  BigButton,
   CONNECT_ICONS,
   Handoff,
   IntakePage,
@@ -33,7 +31,6 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>('start')
   const [index, setIndex] = useState(0)
   const [verdict, setVerdict] = useState<Verdict>({ kind: 'idle' })
-  const [caption, setCaption] = useState('')
   const [busy, setBusy] = useState(false)
   const [checks, setChecks] = useState<RunCheck[]>([])
   const [summary, setSummary] = useState('')
@@ -116,13 +113,12 @@ export default function App() {
   }
 
   function say(text: string, stepId?: string) {
-    setCaption(text)
     post('ai', text, 'info', undefined, undefined, stepId)
     return speak(text)
   }
 
   // Type to the coach (from the feed). The server answers from the protocol only, or says it's
-  // out of scope, on the cloud model or the laptop in Mars mode. The answer is posted, captioned and spoken.
+  // out of scope, on the cloud model or the laptop in Mars mode. The answer is posted and spoken.
   async function onAsk(question: string) {
     unlockSpeech()
     if (!protocol || asking) return
@@ -206,7 +202,8 @@ export default function App() {
     uplink({ title: 'Intake', text: intakeLine(next), meta: 'Tourniquet protocol selected' })
     setPhase('running')
     setIndex(0)
-    say(`Earth has the intake. Messages take ${EARTH_ONE_WAY_MIN} minutes, so I'll work with you now. ${protocol.steps[0].say}`, protocol.steps[0].id)
+    post('ai', protocol.earth.intake)
+    say(protocol.steps[0].say, protocol.steps[0].id)
   }
 
   async function onCheck() {
@@ -302,7 +299,7 @@ export default function App() {
     })
     setPhase('done')
     setSummary(line)
-    say(`${protocol.done.say} The full report reaches Earth in ${EARTH_ONE_WAY_MIN} minutes.`)
+    say(`${protocol.done.say} ${protocol.earth.report}`)
   }
 
   function onReset() {
@@ -320,7 +317,6 @@ export default function App() {
     setFeed([])
     setFeedOpen(false)
     setVerdict({ kind: 'idle' })
-    setCaption('')
     setAsking(false)
     setAppliedAt(null)
   }
@@ -329,56 +325,39 @@ export default function App() {
   // The 3D how-to mirrors to the injured arm from the intake; a leg or no answer shows a left arm.
   const where = answers.find(a => a.question === protocol?.intake.find(q => q.id === 'where')?.question)?.answer ?? ''
   const details = protocol?.visual && { labels: protocol.visual, steps: protocol.steps, side: /right arm/i.test(where) ? ('right' as const) : ('left' as const) }
-  const treatSteps = protocol?.steps.filter(s => s.phase === 'treat') ?? []
-  const stage =
-    phase === 'start' || phase === 'intake'
-      ? null
-      : phase === 'done'
-        ? 2
-        : step?.phase === 'assess'
-          ? 0
-          : 1
-  const stepLabel =
-    step?.phase === 'treat'
-      ? `Treat · step ${treatSteps.indexOf(step) + 1} of ${treatSteps.length} · ${step.title}`
-      : `Assess · ${step?.title ?? ''}`
 
   return (
     <div className="grid h-full grid-rows-[auto_1fr]">
       <TopBar
-        stage={stage}
         health={health}
         onToggleMars={toggleMars}
         onReset={onReset}
       />
 
       <div className="flex min-h-0">
-        <main className="relative min-h-0 min-w-0 flex-1 overflow-clip bg-black">
-          <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
+        {protocol && !['start', 'intake'].includes(phase) && (
+          <StepRail protocol={protocol} index={index} phase={phase} verdict={verdict} busy={busy} onCheck={onCheck} />
+        )}
 
-          {protocol && (
-            <Overlay
-              video={camera.videoRef}
-              verdict={verdict}
-              appliedAt={appliedAt}
-              words={protocol.overlay}
-              colors={protocol.setup.colors}
-              tracking={phase === 'running' || phase === 'help' || phase === 'stopped'}
-              assess={phase === 'running' && step?.phase === 'assess'}
-            />
-          )}
+        {/* The camera box keeps the frame's 16:9 shape, so the crew sees the whole frame the AI sees. */}
+        <main className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-clip bg-black [container-type:size]">
+          <div className="relative aspect-video w-[min(100cqw,calc(100cqh*16/9))]">
+            <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
 
-          <VerdictBanner verdict={verdict} right={feedOpen ? 'right-[444px]' : 'right-[104px]'} top={appliedAt !== null ? 'top-20' : 'top-6'} />
+            {protocol && (
+              <Overlay
+                video={camera.videoRef}
+                verdict={verdict}
+                appliedAt={appliedAt}
+                words={protocol.overlay}
+                colors={protocol.setup.colors}
+                tracking={phase === 'running' || phase === 'help' || phase === 'stopped'}
+                assess={phase === 'running' && step?.phase === 'assess'}
+              />
+            )}
 
-          {phase === 'running' && (
-            <ActionCard label={stepLabel} text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'}>
-              <BigButton onClick={onCheck} disabled={busy} className="px-10 text-2xl">
-                <Camera01 size={26} /> {busy ? 'Checking…' : 'Check'}
-              </BigButton>
-            </ActionCard>
-          )}
-
-          {(phase === 'help' || phase === 'stopped') && <ActionCard label="Stop" text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'} />}
+            <VerdictBanner verdict={verdict} right={feedOpen ? 'right-[444px]' : 'right-[104px]'} top={appliedAt !== null ? 'top-20' : 'top-6'} />
+          </div>
 
           {phase === 'done' && (
             <Handoff
