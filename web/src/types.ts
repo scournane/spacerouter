@@ -24,6 +24,9 @@ export type VisualLabels = {
 }
 
 export type Protocol = {
+  id?: string // set on AI-written (custom) protocols
+  custom?: boolean // AI-written, not reviewed
+  description?: string // what the crew typed
   title: string
   review_status: string
   // colors: what the live tracker looks for (see lib/track.ts). hand: null turns the glove marks off.
