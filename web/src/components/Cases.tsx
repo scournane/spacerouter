@@ -60,21 +60,33 @@ export function CaseList({
   onSelect: (id: string) => void
   onNew: () => void
 }) {
+  // With one injury the list folds to a slim column with just +, so the camera gets the room.
+  const slim = cases.length < 2
   return (
-    <nav aria-label="Injuries" className="flex w-72 shrink-0 flex-col border-r border-border bg-card">
-      <div className="flex items-center justify-between px-4 pt-4 pb-3">
-        <span className="text-base font-semibold">Injuries</span>
+    <nav
+      aria-label="Injuries"
+      className={cn(
+        'flex shrink-0 flex-col overflow-hidden border-r border-border bg-card transition-[width] duration-300 ease-(--ease-out-strong) motion-reduce:transition-none',
+        slim ? 'w-[68px]' : 'w-72',
+      )}
+    >
+      <div className={cn('flex items-center px-4 pt-4 pb-3', slim ? 'justify-center' : 'justify-between')}>
+        {!slim && <span className="text-base font-semibold whitespace-nowrap">Injuries</span>}
         <button
           type="button"
           onClick={onNew}
-          aria-label="New injury"
-          title="New injury"
-          className="flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-[scale,background-color,color] duration-150 ease-(--ease-out-strong) hover:bg-accent hover:text-foreground active:scale-[0.92]"
+          aria-label={slim ? 'New injury' : undefined}
+          title={slim ? 'New injury' : undefined}
+          className={cn(
+            'flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border text-sm font-medium whitespace-nowrap text-muted-foreground transition-[scale,background-color,color] duration-150 ease-(--ease-out-strong) hover:bg-accent hover:text-foreground active:scale-[0.96]',
+            slim ? 'w-9 justify-center' : 'px-3',
+          )}
         >
-          <Plus size={18} />
+          <Plus size={16} />
+          {!slim && 'New injury'}
         </button>
       </div>
-      <ul className="flex-1 space-y-1 overflow-y-auto px-2 pb-3">
+      <ul className={cn('w-72 flex-1 space-y-1 overflow-y-auto px-2 pb-3', slim && 'hidden')}>
         {[...cases].reverse().map(c => {
           const last = [...c.feed].reverse().find(i => i.kind !== 'earth')
           const Icon = c.phase === 'done' ? CheckCircle : c.phase === 'help' || c.phase === 'stopped' ? AlertCircle : HeartHand

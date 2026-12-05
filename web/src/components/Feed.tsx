@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowUp, CheckCircle, Cube01, HelpCircle, MessageChatSquare, Microphone01, Recording02, Send01, StopCircle, XClose, XCircle } from '@untitledui/icons'
-import { dictationSupported, startRecording, startVoiceMode, type Recording, type VoiceState } from '@/lib/dictation'
-import { EARTH_ONE_WAY_MIN, EARTH_ONE_WAY_MS } from '@/lib/earth'
-import { isSpeaking, stopSpeech } from '@/lib/speech'
+import { dictationSupported, startRecording, type Recording, type VoiceMode } from '@/lib/dictation'
+import { EARTH_ONE_WAY_MS } from '@/lib/earth'
+import { stopSpeech } from '@/lib/speech'
 import { cn } from '@/lib/utils'
 import { onScreen, ringAround } from '@/lib/videoMap'
 import type { FeedItem, Spot, Step, VisualLabels } from '@/types'
@@ -59,7 +59,8 @@ function Transmit({ progress }: { progress: number }) {
   )
 }
 
-// An update sent to Earth: transmission status, then title and verdict, photo, one detail sentence, metadata.
+// An update sent to Earth: transmission status, then title and verdict, photo, one detail sentence, and
+// metadata only where it adds something (checks have none).
 function Uplink({ item, now }: { item: FeedItem; now: number }) {
   const Icon = TONE_ICON[item.tone]
   const progress = Math.min(1, (now - item.at) / EARTH_ONE_WAY_MS)
@@ -118,47 +119,14 @@ export function ChatButton({ count, onClick }: { count: number; onClick: () => v
 
 // Type to the coach from the bottom of the feed. Empty sends are ignored; the button only
 // disables while an answer is on its way.
-function Composer({ onSend, sending }: { onSend: (text: string) => void; sending: boolean }) {
+// voice / onToggleVoice: hands-free mode lives in the app (the step card can switch it on too).
+function Composer({ onSend, sending, voice, onToggleVoice }: { onSend: (text: string) => void; sending: boolean; voice: VoiceMode; onToggleVoice: () => void }) {
   const [text, setText] = useState('')
   const [mic, setMic] = useState<'idle' | 'recording' | 'transcribing'>('idle')
-  const [voice, setVoice] = useState<'off' | 'starting' | VoiceState>('off')
   const rec = useRef<Recording | null>(null)
-  const stopVoice = useRef<(() => void) | null>(null)
   const input = useRef<HTMLInputElement>(null)
-  // Voice mode reads these from the audio thread's callback, so keep them current.
-  const live = useRef({ onSend, sending })
-  useEffect(() => {
-    live.current = { onSend, sending }
-  })
 
-  useEffect(
-    () => () => {
-      rec.current?.cancel()
-      stopVoice.current?.()
-    },
-    [],
-  )
-
-  // Hands-free: talk, pause, and it sends. The coach answers out loud, then it listens again.
-  async function toggleVoice() {
-    if (voice !== 'off') {
-      stopVoice.current?.()
-      stopVoice.current = null
-      setVoice('off')
-      return
-    }
-    setVoice('starting')
-    try {
-      stopSpeech()
-      stopVoice.current = await startVoiceMode(
-        words => live.current.onSend(words),
-        setVoice,
-        () => isSpeaking() || live.current.sending,
-      )
-    } catch {
-      setVoice('off') // mic blocked or missing
-    }
-  }
+  useEffect(() => () => rec.current?.cancel(), [])
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -250,7 +218,7 @@ function Composer({ onSend, sending }: { onSend: (text: string) => void; sending
         ) : canDictate ? (
           <button
             type="button"
-            onClick={toggleVoice}
+            onClick={onToggleVoice}
             disabled={voice === 'starting' || mic !== 'idle'}
             aria-pressed={voice !== 'off'}
             aria-label={voice !== 'off' ? 'Turn voice mode off' : 'Voice mode: just talk, no buttons'}
@@ -301,6 +269,8 @@ export function Feed({
   onSend,
   sending = false,
   details,
+  voice = 'off',
+  onToggleVoice = () => {},
 }: {
   items: FeedItem[]
   open: boolean
@@ -308,6 +278,8 @@ export function Feed({
   onSend?: (text: string) => void
   sending?: boolean
   details?: Details
+  voice?: VoiceMode
+  onToggleVoice?: () => void
 }) {
   const [now, setNow] = useState(() => Date.now())
   const [shown, setShown] = useState<number | null>(null)
@@ -325,6 +297,8 @@ export function Feed({
     if (open && el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
   }, [items.length, open, sending])
 
+  // Only the latest step instruction keeps View details; older ones are just text.
+  const lastStep = details ? [...items].reverse().find(i => i.kind === 'ai' && i.stepId)?.id : undefined
 
   return (
     <aside
@@ -338,7 +312,6 @@ export function Feed({
       <div className="flex items-center gap-3 px-4 pt-4 pb-3">
         <div className="min-w-0">
           <div className="text-base font-semibold">Link to Earth</div>
-          <div className="text-sm text-muted-foreground tabular-nums">{EARTH_ONE_WAY_MIN} min signal delay</div>
         </div>
         <button
           type="button"
@@ -359,12 +332,12 @@ export function Feed({
               className={cn(
                 'animate-in fade-in slide-in-from-bottom-2 w-fit max-w-[85%] rounded-[20px] px-4 py-2.5 text-[15px] leading-relaxed duration-300',
                 item.kind === 'crew' ? 'ml-auto rounded-br-md bg-foreground text-background' : 'rounded-bl-md bg-muted',
-                shown === item.id && 'w-full max-w-none',
+                shown === item.id && item.id === lastStep && 'w-full max-w-none',
               )}
             >
               <span className="sr-only">{item.kind === 'crew' ? 'Crew: ' : 'Flight Surgeon: '}</span>
               {item.text}
-              {item.kind === 'ai' && item.stepId && details && (
+              {item.id === lastStep && details && (
                 <StepDetails item={item} details={details} expanded={shown === item.id && open} onToggle={() => setShown(s => (s === item.id ? null : item.id))} />
               )}
             </div>
@@ -376,7 +349,7 @@ export function Feed({
           </div>
         )}
       </div>
-      {onSend && <Composer onSend={onSend} sending={sending} />}
+      {onSend && <Composer onSend={onSend} sending={sending} voice={voice} onToggleVoice={onToggleVoice} />}
     </aside>
   )
 }
