@@ -26,7 +26,9 @@ import { isSpeaking, onSpeakingChange, speak, stopSpeech, unlockSpeech } from '@
 import { findBlobs, sampleVideo, snapToBlob } from '@/lib/track'
 import type { FeedItem, Health, Phase, Protocol, RunCheck, Spot, Tone, Verdict } from '@/types'
 
-const MAX_STRIKES = 2
+// The demo never stops on repeated fails: a FIX just asks to try again. Set a number to bring back
+// the "two fails, get help" stop.
+const MAX_STRIKES = Infinity
 const PASS_MS = 1500
 const VERDICT_WORD = { yes: 'Pass', no: 'Fix', cant_tell: "Can't tell" } as const
 
