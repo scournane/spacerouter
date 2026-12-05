@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera01 } from '@untitledui/icons'
 import { ChatButton, Feed } from '@/components/Feed'
+import { Overlay } from '@/components/Overlay'
 import {
   ActionCard,
   BigButton,
@@ -15,8 +16,9 @@ import {
 import { useCamera } from '@/hooks/useCamera'
 import { getHealth, getProtocol, postAsk, postCheck, setMars } from '@/lib/api'
 import { EARTH_ONE_WAY_MIN } from '@/lib/earth'
+import { findBlobs, sampleVideo, snapToBlob } from '@/lib/track'
 import { speak, stopSpeech, unlockSpeech } from '@/lib/speech'
-import type { FeedItem, Health, Phase, Protocol, RunCheck, Tone, Verdict } from '@/types'
+import type { FeedItem, Health, Phase, Protocol, RunCheck, Spot, Tone, Verdict } from '@/types'
 
 const MAX_STRIKES = 2
 const VERDICT_WORD = { yes: 'Pass', no: 'Fix', cant_tell: "Can't tell" } as const
@@ -44,10 +46,11 @@ export default function App() {
   const [shownRows, setShownRows] = useState(0)
   const [, setTick] = useState(0)
   const [asking, setAsking] = useState(false)
+  const [appliedAt, setAppliedAt] = useState<number | null>(null)
 
   // Per-run bookkeeping. Reset swaps in a new object, so a check that was in flight
   // when Reset was pressed sees a different run and drops its result.
-  const run = useRef({ id: crypto.randomUUID(), strikes: {} as Record<string, number>, fixes: 0, busy: false })
+  const run = useRef({ id: crypto.randomUUID(), strikes: {} as Record<string, number>, fixes: 0, busy: false, appliedAt: null as number | null })
   const feedId = useRef(0)
 
   const camera = useCamera()
@@ -101,13 +104,13 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey)
   })
 
-  function post(kind: FeedItem['kind'], text: string, tone: Tone = 'info', image?: string | null, point?: [number, number] | null) {
-    const item = { id: ++feedId.current, kind, text, at: Date.now(), tone, image, point }
+  function post(kind: FeedItem['kind'], text: string, tone: Tone = 'info', image?: string | null, spot?: Spot) {
+    const item = { id: ++feedId.current, kind, text, at: Date.now(), tone, image, ...spot }
     setFeed(list => [...list, item])
   }
 
   // An update sent to Earth: a title line, an optional verdict label, one short detail sentence, small metadata.
-  function uplink(u: Pick<FeedItem, 'title' | 'verdict' | 'text' | 'meta' | 'image' | 'point'> & { tone?: Tone }) {
+  function uplink(u: Pick<FeedItem, 'title' | 'verdict' | 'text' | 'meta' | 'image' | 'point' | 'box'> & { tone?: Tone }) {
     const item: FeedItem = { tone: 'info', ...u, id: ++feedId.current, kind: 'earth', at: Date.now() }
     setFeed(list => [...list, item])
   }
@@ -217,6 +220,9 @@ export default function App() {
     post('crew', 'Check my work.')
     setVerdict({ kind: 'checking', title: 'Checking' })
     const image = camera.grabFrame()
+    // The red tape in the same frame, to correct the AI's ring on the Assess step.
+    const sample = camera.videoRef.current && sampleVideo(camera.videoRef.current, document.createElement('canvas'))
+    const wounds = sample ? findBlobs(sample.data, sample.w, sample.h, protocol.setup.colors.wound) : []
     const r = image
       ? await postCheck(step.id, image, myRun.id)
       : { answer: 'cant_tell' as const, reason: 'Camera is not running. Allow the camera and reload.', ms: null, seen: '' }
@@ -228,6 +234,10 @@ export default function App() {
     }
     setChecks(list => [...list, { stepTitle: step.title, answer: r.answer, reason: r.reason, image, at: new Date().toISOString() }])
 
+    // On Assess the AI looks at the wound, so a red blob near its point is the better ring.
+    // Later steps look at the strap, so their ring stays where the AI put it.
+    const snapped = step.phase === 'assess' && r.point ? snapToBlob(r.point, wounds) : null
+    const spot: Spot = snapped ?? { point: r.point, box: r.box }
     const secs = r.ms !== null ? `${(r.ms / 1000).toFixed(1)} s` : ''
     const tone: Tone = r.answer === 'yes' ? 'pass' : r.answer === 'no' ? 'fix' : 'unsure'
     uplink({
@@ -237,11 +247,16 @@ export default function App() {
       meta: [secs && `Checked in ${secs}`, r.answer === 'no' && 'Correction given'].filter(Boolean).join(' · '),
       tone,
       image,
-      point: r.point,
+      ...spot,
     })
 
     if (r.answer === 'yes') {
-      setVerdict({ kind: 'pass', title: 'Pass', reason: `${r.reason || step.pass}${secs ? ` · AI ${secs}` : ''}` })
+      // The tourniquet timer starts the moment its check passes.
+      if (step.id === protocol.overlay.timer_step) {
+        myRun.appliedAt = Date.now()
+        setAppliedAt(myRun.appliedAt)
+      }
+      setVerdict({ kind: 'pass', title: 'Pass', reason: `${r.reason || step.pass}${secs ? ` · AI ${secs}` : ''}`, ...spot })
       await say(step.pass)
       if (run.current !== myRun) return
       myRun.busy = false
@@ -258,30 +273,30 @@ export default function App() {
       myRun.strikes[step.id] = (myRun.strikes[step.id] ?? 0) + 1
       if (myRun.strikes[step.id] >= MAX_STRIKES) {
         setPhase('help')
-        setVerdict({ kind: 'help', title: 'Get help', reason: r.reason })
+        setVerdict({ kind: 'help', title: 'Get help', reason: r.reason, ...spot })
         uplink({ title: step.title, verdict: 'Get help', text: 'Failed twice, crew told to stop and get help.', tone: 'fix' })
         say(protocol.get_help)
       } else {
-        setVerdict({ kind: 'fix', title: 'Fix', reason: `${r.reason}${secs ? ` · AI ${secs}` : ''}` })
+        setVerdict({ kind: 'fix', title: 'Fix', reason: `${r.reason}${secs ? ` · AI ${secs}` : ''}`, ...spot })
         say(step.fix)
       }
       return
     }
 
-    setVerdict({ kind: 'unsure', title: "Can't tell", reason: r.reason })
+    setVerdict({ kind: 'unsure', title: "Can't tell", reason: r.reason, ...spot })
     say(protocol.cant_tell)
   }
 
   function finish() {
     if (!protocol) return
-    const at = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    const at = new Date(run.current.appliedAt ?? Date.now()).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
     const n = protocol.steps.length
     const fixes = run.current.fixes
-    const line = `Tourniquet on at ${at}. ${n} of ${n} checks passed, ${fixes} correction${fixes === 1 ? '' : 's'}.`
+    const line = `${protocol.overlay.applied_at} ${at}. ${n} of ${n} checks passed, ${fixes} correction${fixes === 1 ? '' : 's'}.`
     uplink({
       title: 'Hand-off report',
       verdict: 'Complete',
-      text: `Tourniquet on at ${at}, requesting a plan for next care.`,
+      text: `${protocol.overlay.applied_at} ${at}, requesting a plan for next care.`,
       meta: `${n} of ${n} checks passed · ${fixes} correction${fixes === 1 ? '' : 's'}`,
       tone: 'pass',
     })
@@ -292,7 +307,7 @@ export default function App() {
 
   function onReset() {
     stopSpeech()
-    run.current = { id: crypto.randomUUID(), strikes: {}, fixes: 0, busy: false }
+    run.current = { id: crypto.randomUUID(), strikes: {}, fixes: 0, busy: false, appliedAt: null }
     setPhase('start')
     setIntakeIndex(0)
     setAnswers([])
@@ -307,6 +322,7 @@ export default function App() {
     setVerdict({ kind: 'idle' })
     setCaption('')
     setAsking(false)
+    setAppliedAt(null)
   }
 
   const step = protocol?.steps[index]
@@ -337,7 +353,19 @@ export default function App() {
         <main className="relative min-h-0 min-w-0 flex-1 overflow-clip bg-black">
           <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
 
-          <VerdictBanner verdict={verdict} right={feedOpen ? 'right-[444px]' : 'right-[104px]'} />
+          {protocol && (
+            <Overlay
+              video={camera.videoRef}
+              verdict={verdict}
+              appliedAt={appliedAt}
+              words={protocol.overlay}
+              colors={protocol.setup.colors}
+              tracking={phase === 'running' || phase === 'help' || phase === 'stopped'}
+              assess={phase === 'running' && step?.phase === 'assess'}
+            />
+          )}
+
+          <VerdictBanner verdict={verdict} right={feedOpen ? 'right-[444px]' : 'right-[104px]'} top={appliedAt !== null ? 'top-20' : 'top-6'} />
 
           {phase === 'running' && (
             <ActionCard label={stepLabel} text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'}>
@@ -349,7 +377,15 @@ export default function App() {
 
           {(phase === 'help' || phase === 'stopped') && <ActionCard label="Stop" text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'} />}
 
-          {phase === 'done' && <Handoff summary={summary} uplinks={feed.filter(i => i.kind === 'earth')} checks={checks} />}
+          {phase === 'done' && (
+            <Handoff
+              summary={summary}
+              uplinks={feed.filter(i => i.kind === 'earth')}
+              checks={checks}
+              appliedAt={appliedAt}
+              timerLabel={protocol?.overlay.timer ?? ''}
+            />
+          )}
 
           {!['start', 'intake'].includes(phase) && (
             <>
