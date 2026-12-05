@@ -19,6 +19,7 @@ import {
 } from '@/components/Panels'
 import { useCamera } from '@/hooks/useCamera'
 import { getHealth, getProtocol, postAsk, postCheck, postCustomProtocol, setMars } from '@/lib/api'
+import { routeReceived, routeSent, routeUplink } from '@/lib/route'
 import { onSpeakingChange, speak, stopSpeech, unlockSpeech } from '@/lib/speech'
 import { findBlobs, sampleVideo, snapToBlob } from '@/lib/track'
 import type { FeedItem, Health, Phase, Protocol, RunCheck, Spot, Tone, Verdict } from '@/types'
@@ -171,6 +172,7 @@ export default function App() {
   function uplink(id: string, u: Pick<FeedItem, 'title' | 'verdict' | 'text' | 'meta' | 'image' | 'point' | 'box'> & { tone?: Tone }) {
     const item: FeedItem = { tone: 'info', ...u, id: ++feedId.current, kind: 'earth', at: Date.now() }
     patch(id, c => ({ feed: [...c.feed, item] }))
+    routeUplink()
   }
 
   // stepId puts a View details button under the message for that step's 3D how-to.
@@ -340,9 +342,12 @@ export default function App() {
     const sample = camera.videoRef.current && sampleVideo(camera.videoRef.current, document.createElement('canvas'))
     // (A custom injury has no red tape to find.)
     const wounds = sample && !P.custom ? findBlobs(sample.data, sample.w, sample.h, P.setup.colors.wound) : []
+    const routeId = crypto.randomUUID()
+    if (image) routeSent(routeId)
     const r = image
       ? await postCheck(step.id, image, id, P.custom ? P.id : undefined)
       : { answer: 'cant_tell' as const, reason: 'Camera is not running. Allow the camera and reload.', ms: null, seen: '' }
+    if (image) routeReceived(routeId, r)
     if (!live.current.has(id)) return
     // A pass keeps the button locked until the next step is up, so the same step can't be checked twice.
     if (r.answer !== 'yes') {
