@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { EarthLink } from './EarthLink'
 import { RoutingDiagram, type LinkState } from './Routing'
+import { Logo } from '@/components/Logo'
 
 const Scene = lazy(() => import('./Scene'))
 
@@ -162,7 +163,7 @@ export default function Landing() {
         {/* 1. Hero: Mars */}
         <section data-scene="hero" className={cn('flex min-h-svh flex-col bg-background', gutter)}>
           <nav className={cn(above, 'flex items-center justify-between pt-8 pb-4')}>
-            <span className="text-base font-bold tracking-[0.18em] uppercase">SpaceRouter</span>
+            <Logo className="text-lg" size={24} />
             <div className="hidden items-center gap-8 md:flex">
               {[
                 ['How it works', '#how'],

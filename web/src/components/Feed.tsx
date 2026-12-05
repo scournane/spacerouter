@@ -335,7 +335,7 @@ export function Feed({
                 shown === item.id && item.id === lastStep && 'w-full max-w-none',
               )}
             >
-              <span className="sr-only">{item.kind === 'crew' ? 'Crew: ' : 'Flight Surgeon: '}</span>
+              <span className="sr-only">{item.kind === 'crew' ? 'Crew: ' : 'Coach: '}</span>
               {item.text}
               {item.id === lastStep && details && (
                 <StepDetails item={item} details={details} expanded={shown === item.id && open} onToggle={() => setShown(s => (s === item.id ? null : item.id))} />
