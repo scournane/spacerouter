@@ -5,6 +5,13 @@
 > chat bubbles (crew in off-white on the right, coach in gray on the left), a pill-shaped chat box
 > with a round main button (voice mode, or send once you type), and sentence-case labels. Tokens
 > live in `web/src/index.css`. Status colors (PASS/FIX/CAN'T TELL) are still the only color.
+>
+> UX rules (from research on stress and emergency interfaces, wizards and voice assistants):
+> one filled button per screen for the thing to do next; the step's instruction stays on screen
+> and the coach's latest note goes under it, never over it; show the whole plan with a status
+> per step; a dashed frame says what the camera needs to see before you check; show when the
+> coach is talking, with Stop and Repeat; anything that wipes work takes a second tap; every
+> multi-step flow has Back.
 
 
 Every UI change follows this file. The look is a mission-control readout: black screen, off-white

@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
+  ArrowLeft,
   Camera01,
   CheckCircle,
   CheckVerified01,
@@ -11,20 +13,14 @@ import {
   RefreshCcw01,
   Send01,
   Signal01,
+  StopCircle,
+  VolumeMax,
   Wifi,
   XCircle,
 } from '@untitledui/icons'
 import { cn } from '@/lib/utils'
 import { EARTH_ONE_WAY_MS } from '@/lib/earth'
-import type { FeedItem, Health, RunCheck, Verdict } from '@/types'
-
-function Tag({ className, children }: { className?: string; children: React.ReactNode }) {
-  return (
-    <span className={cn('label inline-flex items-center gap-2 rounded-(--radius) border px-3 py-1.5', className)}>
-      {children}
-    </span>
-  )
-}
+import type { FeedItem, Health, RunCheck, Step, Verdict } from '@/types'
 
 const PHASES = ['Assess', 'Treat', 'Hand off'] as const
 
@@ -40,9 +36,16 @@ export function TopBar({
   onReset: () => void
 }) {
   const local = health?.mode === 'local'
+  // Reset wipes the case on screen, so it takes a second tap (no dialog to dismiss mid-task).
+  const [confirming, setConfirming] = useState(false)
+  useEffect(() => {
+    if (!confirming) return
+    const t = setTimeout(() => setConfirming(false), 4000)
+    return () => clearTimeout(t)
+  }, [confirming])
   return (
     <header className="flex items-center gap-6 border-b px-6 py-3">
-      <span className="text-xl font-bold tracking-[0.1em] uppercase">Flight Surgeon</span>
+      <span className="text-xl font-semibold">Flight Surgeon</span>
 
       <ol className="flex items-center gap-3">
         {PHASES.map((name, i) => {
@@ -74,14 +77,29 @@ export function TopBar({
 
       <span className="mr-auto" />
 
-      <button type="button" onClick={onToggleMars} title="Mars mode (M)">
-        <Tag className={cn(local ? 'border-fix text-fix' : 'text-muted-foreground')}>
-          {local ? <CpuChip01 size={16} /> : <Signal01 size={16} />}
-          {local ? 'Mars mode' : 'Cloud AI'}
-        </Tag>
+      <button
+        type="button"
+        onClick={onToggleMars}
+        title={local ? 'Checks run on this laptop. Press M to switch.' : 'Checks run in the cloud. Press M to simulate losing the link.'}
+        className="flex items-center gap-2 rounded-full border border-border px-3.5 py-1.5 text-sm font-medium transition-colors hover:bg-accent"
+      >
+        <span className={cn('size-2 rounded-full', local ? 'bg-unsure' : 'bg-pass')} />
+        {local ? <CpuChip01 size={16} /> : <Signal01 size={16} />}
+        {local ? 'Mars mode · on this laptop' : 'Cloud AI'}
       </button>
-      <button type="button" onClick={onReset} className="label flex items-center gap-2 text-muted-foreground hover:text-foreground">
-        <RefreshCcw01 size={16} /> Reset
+      <button
+        type="button"
+        onClick={() => {
+          if (!confirming) return setConfirming(true)
+          setConfirming(false)
+          onReset()
+        }}
+        className={cn(
+          'flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors',
+          confirming ? 'bg-fix text-white' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+        )}
+      >
+        <RefreshCcw01 size={16} /> {confirming ? 'Tap again to restart this injury' : 'Restart'}
       </button>
     </header>
   )
@@ -116,12 +134,12 @@ export function StartPage({
   return (
     <div className="absolute inset-0 grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-center gap-16 bg-black px-16">
       <div className="max-w-[620px]">
-        <div className="text-[64px] leading-none font-bold tracking-[0.02em] uppercase">Flight Surgeon</div>
+        <div className="text-[64px] leading-none font-bold tracking-tight">Flight Surgeon</div>
         <p className="mt-6 text-2xl leading-snug">
           Flight Surgeon watches your hands through the camera and checks each step as you treat an injury.
           If something is off, it tells you how to fix it right away, and it keeps doctors on Earth updated as you work.
         </p>
-        <BigButton onClick={onStart} disabled={!ready} className="mt-12 px-12 text-2xl">
+        <BigButton variant="primary" onClick={onStart} disabled={!ready} className="mt-12 px-12 text-2xl">
           {ready ? 'Start' : 'Preparing…'}
         </BigButton>
       </div>
@@ -167,6 +185,7 @@ export function IntakePage({
   total,
   answers,
   onAnswer,
+  onBack,
 }: {
   question: string
   options: { label: string; stop?: boolean }[]
@@ -174,12 +193,20 @@ export function IntakePage({
   total: number
   answers: { question: string; answer: string }[]
   onAnswer: (option: { label: string; stop?: boolean }) => void
+  onBack?: () => void
 }) {
   return (
     <div className="absolute inset-0 flex flex-col justify-center bg-black px-16">
       <div className="max-w-[860px]">
-        <div className="label text-muted-foreground">
-          Intake · {index + 1} of {total}
+        <div className="flex items-center gap-4 text-muted-foreground">
+          {index > 0 && onBack && (
+            <button type="button" onClick={onBack} className="-ml-3 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors hover:bg-accent hover:text-foreground">
+              <ArrowLeft size={16} /> Back
+            </button>
+          )}
+          <span className="label">
+            Question {index + 1} of {total}
+          </span>
         </div>
         <div className="mt-3 h-1 w-full max-w-[420px] overflow-hidden rounded-full bg-border">
           <div className="h-full bg-foreground transition-[width] duration-500 ease-(--ease-out-strong)" style={{ width: `${(index / total) * 100}%` }} />
@@ -188,7 +215,7 @@ export function IntakePage({
           <div className="mt-8 text-[48px] leading-tight font-bold">{question}</div>
           <div className="mt-8 flex flex-wrap gap-4">
             {options.map(o => (
-              <BigButton key={o.label} onClick={() => onAnswer(o)} className="text-lg tracking-[0.06em]">
+              <BigButton key={o.label} onClick={() => onAnswer(o)} className="min-w-[200px] justify-center text-xl">
                 {o.label}
               </BigButton>
             ))}
@@ -224,16 +251,117 @@ export function ActionCard({ label, text, children, right = 'right-6' }: { label
   )
 }
 
-export function BigButton({ className, ...props }: React.ComponentProps<'button'>) {
+// primary: the one filled button on a screen, for the thing to do next. outline: choices.
+export function BigButton({ className, variant = 'outline', ...props }: React.ComponentProps<'button'> & { variant?: 'primary' | 'outline' }) {
   return (
     <button
       type="button"
       className={cn(
-        'label flex h-16 shrink-0 items-center gap-3 rounded-(--radius) border-2 border-foreground px-8 text-xl font-bold transition-[background-color,scale] duration-150 ease-(--ease-out-strong) hover:bg-foreground/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground active:scale-[0.97] disabled:border-faint disabled:text-faint disabled:active:scale-100 motion-reduce:transition-none',
+        'flex h-16 shrink-0 items-center gap-3 rounded-full px-8 text-xl font-semibold transition-[background-color,scale,opacity] duration-150 ease-(--ease-out-strong) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground active:scale-[0.97] disabled:active:scale-100 motion-reduce:transition-none',
+        variant === 'primary'
+          ? 'bg-foreground text-background hover:opacity-90 disabled:bg-accent disabled:text-faint'
+          : 'border-2 border-input hover:border-foreground hover:bg-foreground/5 disabled:border-border disabled:text-faint',
         className,
       )}
       {...props}
     />
+  )
+}
+
+// The bottom card while treating: the plan (every step with its status), the instruction for
+// this step (it stays put), the coach's latest note under it, and the actions.
+export function StepCard({
+  steps,
+  index,
+  note,
+  noteTone = 'info',
+  speaking,
+  onRepeat,
+  onStopSpeaking,
+  children,
+  right = 'right-6',
+}: {
+  steps: Step[]
+  index: number
+  note?: string
+  noteTone?: 'info' | 'fix' | 'unsure'
+  speaking: boolean
+  onRepeat: () => void
+  onStopSpeaking: () => void
+  children?: React.ReactNode
+  right?: string
+}) {
+  const step = steps[index]
+  return (
+    <div className={cn('absolute bottom-6 left-6 rounded-[24px] border border-border bg-background/90 px-7 pt-5 pb-6 backdrop-blur-xl transition-[right] duration-300 ease-(--ease-out-strong) motion-reduce:transition-none', right)}>
+      <ol className="flex flex-wrap items-center gap-2" aria-label="Steps">
+        {steps.map((s, i) => (
+          <li
+            key={s.id}
+            aria-current={i === index ? 'step' : undefined}
+            className={cn(
+              'flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium',
+              i < index ? 'text-pass' : i === index ? 'bg-foreground text-background' : 'text-faint',
+            )}
+          >
+            {i < index ? <CheckCircle size={16} /> : <span className="tabular-nums">{i + 1}</span>}
+            {s.title}
+          </li>
+        ))}
+      </ol>
+      <div className="mt-4 flex items-end gap-6">
+        <div className="min-w-0 flex-1">
+          <div key={step?.id} className="animate-in fade-in text-3xl leading-tight font-semibold duration-300">
+            {step?.say}
+          </div>
+          {note && (
+            <div key={note} className={cn('animate-in fade-in mt-2 text-xl leading-snug duration-300', noteTone === 'fix' ? 'text-fix' : noteTone === 'unsure' ? 'text-unsure' : 'text-muted-foreground')}>
+              {note}
+            </div>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={speaking ? onStopSpeaking : onRepeat}
+          className="flex h-16 shrink-0 items-center gap-2 rounded-full px-5 text-lg font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        >
+          {speaking ? <StopCircle size={22} /> : <VolumeMax size={22} />}
+          {speaking ? (
+            <>
+              <SpeakingBars /> Stop
+            </>
+          ) : (
+            'Repeat'
+          )}
+        </button>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function SpeakingBars() {
+  return (
+    <span className="flex h-4 items-end gap-0.5" aria-hidden>
+      {[0, 150, 300].map(d => (
+        <span key={d} className="w-1 animate-pulse rounded-full bg-current" style={{ height: d === 150 ? '100%' : '60%', animationDelay: `${d}ms` }} />
+      ))}
+    </span>
+  )
+}
+
+// A dashed frame with what the camera needs to see, shown until the crew presses Check.
+export function FramingGuide({ show, right }: { show?: string; right: string }) {
+  if (!show) return null
+  return (
+    <div
+      className="pointer-events-none absolute top-[14%] bottom-[38%] left-[10%] rounded-[28px] border-2 border-dashed border-white/55 transition-[right] duration-300 ease-(--ease-out-strong)"
+      style={{ right }}
+    >
+      <span className="absolute -top-4 left-1/2 -translate-x-1/2 rounded-full bg-background/90 px-4 py-1.5 text-base font-medium whitespace-nowrap backdrop-blur">
+        Show {show}
+      </span>
+    </div>
   )
 }
 
@@ -274,7 +402,7 @@ export function Handoff({ summary, uplinks, checks }: { summary: string; uplinks
       <div>
         <div className="flex items-center gap-4">
           <CheckVerified01 size={52} className="text-pass" />
-          <div className="text-[64px] leading-none font-bold tracking-[0.02em] text-pass uppercase">Complete</div>
+          <div className="text-[64px] leading-none font-bold tracking-tight text-pass">Complete</div>
         </div>
         <div className="mt-3 text-xl">{summary}</div>
 

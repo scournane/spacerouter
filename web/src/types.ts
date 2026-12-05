@@ -6,6 +6,7 @@ export type Step = {
   question: string
   fix: string
   pass: string
+  show?: string // what the camera needs to see for this step
 }
 
 export type Protocol = {

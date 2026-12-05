@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera01 } from '@untitledui/icons'
+import { Camera01, Loading02 } from '@untitledui/icons'
 import { CaseList, type CaseSummary } from '@/components/Cases'
 import { ChatButton, Feed } from '@/components/Feed'
 import {
   ActionCard,
   BigButton,
   CONNECT_ICONS,
+  FramingGuide,
   Handoff,
   IntakePage,
   StartPage,
+  StepCard,
   TopBar,
   VerdictBanner,
   type CheckState,
@@ -16,7 +18,7 @@ import {
 import { useCamera } from '@/hooks/useCamera'
 import { getHealth, getProtocol, postAsk, postCheck, setMars } from '@/lib/api'
 import { EARTH_ONE_WAY_MIN } from '@/lib/earth'
-import { speak, stopSpeech, unlockSpeech } from '@/lib/speech'
+import { onSpeakingChange, speak, stopSpeech, unlockSpeech } from '@/lib/speech'
 import type { FeedItem, Health, Phase, Protocol, RunCheck, Tone, Verdict } from '@/types'
 
 const MAX_STRIKES = 2
@@ -58,6 +60,8 @@ export default function App() {
   const [cases, setCases] = useState<Case[]>(() => [newCase(1)])
   const [activeId, setActiveId] = useState(() => cases[0].id)
   const [feedOpen, setFeedOpen] = useState(false)
+  const [speaking, setSpeaking] = useState(false)
+  useEffect(() => onSpeakingChange(setSpeaking), [])
   const [online, setOnline] = useState(() => navigator.onLine)
   const [connectStartedAt, setConnectStartedAt] = useState(() => Date.now())
   const [shownRows, setShownRows] = useState(0)
@@ -248,6 +252,13 @@ export default function App() {
     say(id, `Earth has the intake. Messages take ${EARTH_ONE_WAY_MIN} minutes, so I'll work with you now. ${protocol.steps[0].say}`)
   }
 
+  // Intake Back: drop the last answer and ask that question again.
+  function onIntakeBack() {
+    const id = current.id
+    if (intakeIndex === 0) return
+    patch(id, c => ({ intakeIndex: c.intakeIndex - 1, answers: c.answers.slice(0, -1) }))
+  }
+
   async function onCheck() {
     unlockSpeech()
     const id = current.id
@@ -256,7 +267,8 @@ export default function App() {
     const step = protocol.steps[index]
 
     t.busy = true
-    patch(id, () => ({ busy: true, verdict: { kind: 'checking', title: 'Checking' } }))
+    const reason = health?.mode === 'local' ? 'Looking at the photo. About 5 seconds on this laptop.' : 'Looking at the photo.'
+    patch(id, () => ({ busy: true, verdict: { kind: 'checking', title: 'Checking', reason } }))
     post(id, 'crew', 'Check my work.')
     const image = camera.grabFrame()
     const r = image
@@ -344,7 +356,9 @@ export default function App() {
   }
 
   const step = protocol?.steps[index]
-  const treatSteps = protocol?.steps.filter(s => s.phase === 'treat') ?? []
+  // The card's headline is always the step's instruction. Anything else the coach said last
+  // (a correction, an answer, "can't see") sits under it instead of replacing it.
+  const note = step && caption && !caption.includes(step.say) && caption !== protocol?.steps[index - 1]?.pass ? caption : undefined
   const stage =
     phase === 'start' || phase === 'intake'
       ? null
@@ -353,10 +367,6 @@ export default function App() {
         : step?.phase === 'assess'
           ? 0
           : 1
-  const stepLabel =
-    step?.phase === 'treat'
-      ? `Treat · step ${treatSteps.indexOf(step) + 1} of ${treatSteps.length} · ${step.title}`
-      : `Assess · ${step?.title ?? ''}`
 
   return (
     <div className="grid h-full grid-rows-[auto_1fr]">
@@ -374,14 +384,28 @@ export default function App() {
         <main className="relative min-h-0 min-w-0 flex-1 overflow-clip bg-black">
           <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
 
-          <VerdictBanner verdict={verdict} right={feedOpen ? 'right-[444px]' : 'right-[104px]'} />
+          {phase === 'running' && verdict.kind === 'idle' && <FramingGuide show={step?.show} right={feedOpen ? 'calc(420px + 10%)' : '10%'} />}
 
-          {phase === 'running' && (
-            <ActionCard label={stepLabel} text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'}>
-              <BigButton onClick={onCheck} disabled={busy} className="px-10 text-2xl">
-                <Camera01 size={26} /> {busy ? 'Checking…' : 'Check'}
+          <VerdictBanner verdict={verdict} right={feedOpen ? 'right-[444px]' : 'right-[180px]'} />
+
+          {phase === 'running' && protocol && (
+            <StepCard
+              steps={protocol.steps}
+              index={index}
+              note={note}
+              noteTone={verdict.kind === 'fix' ? 'fix' : verdict.kind === 'unsure' ? 'unsure' : 'info'}
+              speaking={speaking}
+              onRepeat={() => {
+                unlockSpeech()
+                if (step) speak(note ? `${note} ${step.say}` : step.say)
+              }}
+              onStopSpeaking={stopSpeech}
+              right={feedOpen ? 'right-[444px]' : 'right-6'}
+            >
+              <BigButton variant="primary" onClick={onCheck} disabled={busy} className="px-10 text-2xl">
+                {busy ? <Loading02 size={26} className="animate-spin" /> : <Camera01 size={26} />} {busy ? 'Checking…' : 'Check my work'}
               </BigButton>
-            </ActionCard>
+            </StepCard>
           )}
 
           {(phase === 'help' || phase === 'stopped') && <ActionCard label="Stop" text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'} />}
@@ -403,6 +427,7 @@ export default function App() {
               total={protocol.intake.length}
               answers={answers}
               onAnswer={onAnswer}
+              onBack={onIntakeBack}
             />
           )}
 

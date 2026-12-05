@@ -110,11 +110,19 @@ const maxMs = (text: string) => 1500 + text.split(/\s+/).length * 450
 let talking = 0
 let quietAt = 0
 export const isSpeaking = () => talking > 0 || performance.now() < quietAt + 600
+
+// The screen shows when the coach is talking (with Stop), like a voice assistant's light.
+const listeners = new Set<(speaking: boolean) => void>()
+export function onSpeakingChange(fn: (speaking: boolean) => void) {
+  listeners.add(fn)
+  return () => void listeners.delete(fn)
+}
 function talk<T>(p: Promise<T>): Promise<T> {
-  talking++
+  if (talking++ === 0) for (const fn of listeners) fn(true)
   return p.finally(() => {
     talking--
     quietAt = performance.now()
+    if (talking === 0) for (const fn of listeners) fn(false)
   })
 }
 
