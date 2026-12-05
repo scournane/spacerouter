@@ -1,16 +1,17 @@
 // The Earth link, drawn over the pinned section: the signal path from the ship (drawn in 3D by
 // Scene.tsx at the same screen position) to Earth, with hand-off record cards travelling it.
-// Each card is one check: its photo, where the AI looked, and the verdict.
+// Each card is one check, drawn like the app's uplink card: the step and its verdict.
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { CheckCircle, Send01, XCircle } from '@untitledui/icons'
 import { placeFor } from './scenes'
 
-const CARD_W = 104
-const CARD_H = 76
+const CARD_W = 228
+const CARD_H = 72
 const TRAVEL = 7 // seconds for a card to cross: the 20 minutes, compressed
 const VERDICTS = [
-  { text: 'Pass', className: 'bg-pass' },
-  { text: 'Fix', className: 'bg-fix' },
-  { text: 'Pass', className: 'bg-pass' },
+  { title: 'Show the wound', text: 'Pass', icon: CheckCircle, className: 'text-pass' },
+  { title: 'Place the tourniquet', text: 'Fix', icon: XCircle, className: 'text-fix' },
+  { title: 'Tighten and secure', text: 'Pass', icon: CheckCircle, className: 'text-pass' },
 ]
 
 export function EarthLink() {
@@ -43,10 +44,9 @@ export function EarthLink() {
     // Bow the path upward a little, like a long-haul link drawn on a map.
     const c = { x: (a.x + b.x) / 2 + uy * len * 0.18, y: (a.y + b.y) / 2 - Math.abs(ux) * len * 0.18 }
     const d = `M${a.x} ${a.y} Q${c.x} ${c.y} ${b.x} ${b.y}`
-    const mid = { x: 0.25 * a.x + 0.5 * c.x + 0.25 * b.x, y: 0.25 * a.y + 0.5 * c.y + 0.25 * b.y }
     // As many cards as fit along the path without touching.
-    const cards = Math.max(1, Math.min(VERDICTS.length, Math.floor(len / 170)))
-    return { d, earth, r, ship, mid, cards }
+    const cards = Math.max(1, Math.min(VERDICTS.length, Math.floor(len / 270)))
+    return { d, earth, r, ship, cards }
   }, [size])
 
   // Cards ride the path on a loop, a few at a time; still with reduced motion.
@@ -106,37 +106,33 @@ export function EarthLink() {
               <line x1={-geo.r * 0.866} x2={geo.r * 0.866} y1={geo.r * 0.5} y2={geo.r * 0.5} strokeOpacity={0.5} />
             </g>
           </svg>
-          {/* Hand-off records: the photo, where the AI looked, the verdict. Moved by transform only. */}
+          {/* Checks on their way to Earth, like the app's uplink cards. Moved by transform only. */}
           {VERDICTS.slice(0, geo.cards).map((v, i) => (
             <div
               key={i}
               ref={el => void (cardRefs.current[i] = el)}
-              className="absolute top-0 left-0 flex flex-col gap-1.5 rounded-[10px] border border-border bg-card p-2 will-change-[transform,opacity]"
+              className="absolute top-0 left-0 flex flex-col justify-center gap-1.5 rounded-[16px] border border-border bg-card px-3 will-change-[transform,opacity]"
               style={{ width: CARD_W, height: CARD_H, opacity: 0 }}
             >
-              <div className="relative h-[38px] rounded-[5px] bg-muted">
-                <span
-                  className="absolute top-1/2 size-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-foreground"
-                  style={{ left: `${50 + 12 * (i - 1)}%` }}
-                />
-              </div>
-              <div className="flex items-center gap-1.5 text-sm leading-none font-semibold text-foreground">
-                <span className={`size-2 rounded-full ${v.className}`} />
-                {v.text}
-              </div>
+              <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Send01 size={12} className="shrink-0" />
+                Sending to Earth
+              </span>
+              <span className="flex items-center gap-2 text-sm leading-tight font-semibold text-foreground">
+                <span className="truncate">{v.title}</span>
+                <span className={`ml-auto flex shrink-0 items-center gap-1 ${v.className}`}>
+                  <v.icon size={14} />
+                  {v.text}
+                </span>
+              </span>
             </div>
           ))}
           <span
-            className="absolute -translate-x-1/2 pt-12 text-sm font-semibold tracking-[0.14em] whitespace-nowrap text-foreground uppercase"
-            style={{ left: geo.mid.x, top: geo.mid.y }}
-          >
-            20 min one way
-          </span>
-          <span
-            className="absolute -translate-x-1/2 pt-4 text-sm font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+            className="absolute -translate-x-1/2 pt-4 text-center text-sm font-semibold tracking-[0.14em] whitespace-nowrap text-muted-foreground uppercase"
             style={{ left: geo.earth.x, top: geo.earth.y + geo.r }}
           >
             Earth
+            <span className="block pt-1 text-xs tracking-[0.12em]">20 min one way</span>
           </span>
           <span
             className="absolute -translate-x-1/2 pt-1 text-sm font-semibold tracking-[0.14em] text-muted-foreground uppercase"

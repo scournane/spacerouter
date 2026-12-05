@@ -78,9 +78,9 @@ Then open a pull request on GitHub and merge it once the app still runs. Feature
 
 `/` is the SpaceRouter landing page, a scroll story in chapters: Mars (drawn in code with
 three.js, no image files, works offline), the crew's ship with how-it-works cards, the ship-to-Earth
-link with hand-off records travelling the 20-minute path, the routing diagram (cloud model, local
-model) as the link drops, and a 16:9 slot for product footage. The visuals crossfade between
-chapters. A bar at the top tracks scroll and turns into a green **View demo** link at the end.
+link with check cards (step and verdict, like the app's uplink cards) travelling the 20-minute path,
+the routing diagram (cloud model, laptop model) as the cloud drops, and a 16:9 slot for product
+footage. Mars turns as you scroll; the other visuals still crossfade between chapters. A bar at the top tracks scroll and turns into a green **View demo** link at the end.
 The app is at `/demo`.
 
 Custom injuries: picking "Something else" in intake asks the crew to describe the injury, and the AI writes 3 to 5 first-aid steps for it (no medicines or anything invasive), which the camera then checks like the tourniquet steps. Those steps are not reviewed by anyone medical, and the app says so on every step. They're saved in `logs/custom-protocols/`.
