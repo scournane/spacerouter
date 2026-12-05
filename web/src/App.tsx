@@ -21,7 +21,8 @@ import {
 import { useCamera } from '@/hooks/useCamera'
 import { getHealth, getProtocol, postAsk, postCheck, postCustomProtocol, setMars } from '@/lib/api'
 import { routeReceived, routeSent, routeUplink } from '@/lib/route'
-import { startVoiceMode, type VoiceMode } from '@/lib/dictation'
+import type { VoiceMode } from '@/lib/dictation'
+import { listen, setSpeechLocal, type Engine } from '@/lib/stt'
 import { isSpeaking, onSpeakingChange, speak, stopSpeech, unlockSpeech } from '@/lib/speech'
 import { findBlobs, sampleVideo, snapToBlob } from '@/lib/track'
 import type { FeedItem, Health, Phase, Protocol, RunCheck, Spot, Tone, Verdict } from '@/types'
@@ -31,6 +32,39 @@ import type { FeedItem, Health, Phase, Protocol, RunCheck, Spot, Tone, Verdict }
 const MAX_STRIKES = Infinity
 const PASS_MS = 1500
 const VERDICT_WORD = { yes: 'Pass', no: 'Fix', cant_tell: "Can't tell" } as const
+
+// ---- Voice commands ----
+// Short phrases, with the small words people add stripped ("okay, check please" is "check").
+// Questions and anything longer than a few words go to the coach instead.
+const FILLER = /\b(ok|okay|alright|all right|please|now|coach|flight surgeon|um|uh|hey|so|and|can you|could you|go ahead and|let's|lets)\b/g
+function command(raw: string): 'check' | 'repeat' | 'next' | null {
+  if (/\?\s*$/.test(raw)) return null
+  const said = raw.toLowerCase().replace(/[^a-z' ]/g, ' ').replace(FILLER, ' ').replace(/\s+/g, ' ').trim()
+  if (!said || said.split(' ').length > 4) return null
+  if (/^(check|check (it|this|that|me|again|my work|the work|now)|(i'?m|i am|we'?re|we are|all) (done|ready|set)|done|ready|finished)$/.test(said)) return 'check'
+  if (/^(repeat|repeat (that|it|the step)|say (that|it) again|again|come again|what was that|what)$/.test(said)) return 'repeat'
+  if (/^(next|next step|skip|skip (it|this|that|step|this step)|move on)$/.test(said)) return 'next'
+  return null
+}
+
+// An intake answer by voice: the option whose words were said ("left arm", "a crewmate", "just now").
+const SKIP_WORDS = new Set(['a', 'an', 'the', 'or', 'from', 'in', 'of', 'it', 'is'])
+function matchOption<T extends { label: string }>(raw: string, options: T[]): T | null {
+  const said = ` ${raw.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ')} `
+  let best: T | null = null
+  let bestScore = 0
+  for (const o of options) {
+    const words = o.label.toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w && !SKIP_WORDS.has(w))
+    const synonyms = o.label === 'Me' ? ['me', 'myself', 'i am', 'its me', 'mine'] : []
+    const hits = words.filter(w => said.includes(` ${w} `)).length
+    const score = synonyms.some(syn => said.includes(` ${syn} `)) ? 1 : words.length ? hits / words.length : 0
+    if (score > bestScore) {
+      best = o
+      bestScore = score
+    }
+  }
+  return bestScore >= 0.5 ? best : null
+}
 
 // Intake answers as one short line for Earth: "A crewmate, heavy bleeding from an arm or leg, left arm, just now."
 const intakeLine = (list: { answer: string }[]) =>
@@ -95,6 +129,10 @@ export default function App() {
   useEffect(() => onSpeakingChange(setSpeaking), [])
   const [countdown, setCountdown] = useState<{ id: string; n: number } | null>(null)
   const [voice, setVoice] = useState<VoiceMode>('off')
+  const [heard, setHeard] = useState('') // hands-free: words it's hearing right now
+  const [lastSaid, setLastSaid] = useState('') // hands-free: the last thing it acted on
+  const [voiceNote, setVoiceNote] = useState('') // hands-free: why it stopped
+  const [voiceEngine, setVoiceEngine] = useState<Engine | null>(null)
   const stopVoice = useRef<(() => void) | null>(null)
   const [online, setOnline] = useState(() => navigator.onLine)
   const [connectStartedAt, setConnectStartedAt] = useState(() => Date.now())
@@ -198,12 +236,16 @@ export default function App() {
     return () => clearTimeout(timer)
   })
 
-  // Hands-free (voice mode): it listens, and what you say goes to onAsk, which runs "check" and
-  // "repeat" as commands and sends anything else to the coach. It doesn't listen while the coach
-  // talks or while a check or answer is on its way.
-  const voiceLive = useRef<{ ask: (words: string) => void; busy: boolean }>({ ask: () => {}, busy: false })
+  // Speech recognition stays on the laptop in Mars mode, like the models.
+  useEffect(() => setSpeechLocal(health?.mode === 'local'), [health?.mode])
+
+  // Hands-free (voice mode): it listens, shows the words as it hears them, and hands each finished
+  // sentence to onVoice: "check", "repeat" and "next step" are commands, intake answers pick an
+  // option, anything else goes to the coach. It doesn't listen while the coach talks or while a
+  // check or answer is on its way, so it never hears itself.
+  const voiceLive = useRef<{ heard: (words: string) => void; busy: boolean }>({ heard: () => {}, busy: false })
   useEffect(() => {
-    voiceLive.current = { ask: onAsk, busy: asking || busy || countdown !== null }
+    voiceLive.current = { heard: onVoice, busy: asking || busy || countdown !== null }
   })
   useEffect(() => () => stopVoice.current?.(), [])
   async function toggleVoice() {
@@ -211,16 +253,44 @@ export default function App() {
       stopVoice.current?.()
       stopVoice.current = null
       setVoice('off')
+      setHeard('')
       return
     }
     unlockSpeech()
     stopSpeech()
+    setVoiceNote('')
+    setLastSaid('')
     setVoice('starting')
     try {
-      stopVoice.current = await startVoiceMode(words => voiceLive.current.ask(words), setVoice, () => isSpeaking() || voiceLive.current.busy)
+      stopVoice.current = await listen({
+        onUtterance: words => voiceLive.current.heard(words),
+        onPartial: setHeard,
+        onState: setVoice,
+        onEngine: setVoiceEngine,
+        onError: message => {
+          stopVoice.current = null
+          setVoice('off')
+          setHeard('')
+          setVoiceNote(message)
+        },
+        busy: () => isSpeaking() || voiceLive.current.busy,
+      })
     } catch {
-      setVoice('off') // mic blocked or missing
+      setVoice('off')
+      setVoiceNote('Chrome is blocking the microphone. Allow it from the icon in the address bar, then try again.')
     }
+  }
+
+  function onVoice(words: string) {
+    setLastSaid(words)
+    if (phase === 'start') return
+    if (phase === 'intake') {
+      if (current.describing || !protocol) return // the describe box is typed
+      const pick = matchOption(words, protocol.intake[intakeIndex].options)
+      if (pick) onAnswer(pick)
+      return
+    }
+    void onAsk(words)
   }
 
   function repeat() {
@@ -278,9 +348,10 @@ export default function App() {
   async function onAsk(question: string) {
     unlockSpeech()
     // Spoken or typed commands, so nobody has to let go of the arm to click.
-    const said = question.toLowerCase().replace(/[^a-z' ]/g, ' ').replace(/\s+/g, ' ').trim()
-    if (phase === 'running' && /^(ok(ay)? )?(check|check (it|this|now|again|my work)|i'?m (done|ready)|done|ready)$/.test(said)) return onCheck()
-    if (phase === 'running' && /^(repeat|repeat that|say (that|it) again|again)$/.test(said)) return repeat()
+    const cmd = phase === 'running' ? command(question) : null
+    if (cmd === 'check') return onCheck()
+    if (cmd === 'repeat') return repeat()
+    if (cmd === 'next' && (verdict.kind === 'fix' || verdict.kind === 'unsure')) return onOverride()
     const id = current.id
     if (!proto || asking) return
     const stepId = phase === 'done' ? null : (proto.steps[index]?.id ?? null)
@@ -582,17 +653,31 @@ export default function App() {
           : verdict.kind === 'unsure' && correction
             ? { tone: 'unsure', word: "Can't tell", text: correction }
             : undefined
-  // One small line under the instruction: what hands-free is doing, or how to check until the first one.
+  // One small line under the instruction: what hands-free is doing right now, so nobody is left
+  // wondering whether it heard them (the words as they're said, then "Getting the answer"), or how
+  // to check until the first one. The tag above already says "Hold still" and "Checking".
+  const onLaptop = voiceEngine === 'cloud' ? '' : ' on this laptop'
+  const hintLive = voice !== 'off' && (!!heard || voice === 'hearing')
   const hint =
-    voice === 'hearing'
-      ? 'Hearing you…'
-      : voice === 'transcribing'
-        ? 'Writing it down…'
-        : voice !== 'off'
-          ? 'Listening. Say “check” when you’re ready, or “repeat”.'
-          : checks.length === 0
-            ? 'Press Space to check. Turn on hands-free to say “check” instead.'
-            : undefined
+    voice === 'off'
+      ? voiceNote || (checks.length === 0 ? 'Press Space to check. Turn on hands-free to say “check” instead.' : undefined)
+      : counting !== null || verdict.kind === 'checking'
+        ? undefined
+        : voice === 'starting'
+          ? 'Starting the mic…'
+          : heard
+            ? `“${heard}”`
+            : asking
+              ? lastSaid
+                ? `You: “${lastSaid}” · Getting the answer…`
+                : 'Getting the answer…'
+              : speaking
+                ? 'Coach is talking. It listens again when it’s done.'
+                : voice === 'hearing'
+                  ? 'Hearing you…'
+                  : voice === 'transcribing'
+                    ? 'Writing it down…'
+                    : `Listening${onLaptop}. Say “check” when you’re ready, “repeat”, or ask a question.`
   // The 3D how-to mirrors to the injured arm from the intake; a leg or no answer shows a left arm.
   const where = answers.find(a => a.question === protocol?.intake.find(q => q.id === 'where')?.question)?.answer ?? ''
   const details = !current.custom && protocol?.visual ? { labels: protocol.visual, steps: protocol.steps, side: /right arm/i.test(where) ? ('right' as const) : ('left' as const) } : undefined
@@ -657,6 +742,7 @@ export default function App() {
               status={status}
               speaking={speaking}
               hint={hint}
+              hintLive={hintLive}
               onRepeat={repeat}
               voice={voice}
               onToggleVoice={toggleVoice}
@@ -697,7 +783,7 @@ export default function App() {
           {!['start', 'intake'].includes(phase) && (
             <>
               {!feedOpen && <ChatButton count={feed.filter(i => i.kind === 'earth').length} onClick={() => setFeedOpen(true)} />}
-              <Feed items={feed} open={feedOpen} onClose={() => setFeedOpen(false)} onSend={onAsk} sending={asking} details={details} voice={voice} onToggleVoice={toggleVoice} />
+              <Feed items={feed} open={feedOpen} onClose={() => setFeedOpen(false)} onSend={onAsk} sending={asking} details={details} voice={voice} onToggleVoice={toggleVoice} heard={heard} voiceNote={voiceNote} />
             </>
           )}
 

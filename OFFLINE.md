@@ -72,14 +72,24 @@ Until it's ready, or if a new line takes more than 2.5 seconds to render, the ol
 reads it, so nothing ever waits on the voice. The console logs `[voice] Kokoro ready on webgpu`
 when it's loaded.
 
-To talk instead of typing, tap the mic in the chat box, speak, and tap it again. Whisper
-(base.en, about 77 MB, also cached after the first load) writes the words into the box on the
-laptop, so you can check them before pressing Enter. It works in Mars mode too.
+Speech to text uses Chrome's own recognition. Online it's Google's cloud model; in Mars mode, or
+with no network, it's Chrome's on-device model (Chrome 139+, the English pack is about 60 MB and
+Chrome fetches it once), so the audio never leaves the laptop. Words show up while you talk. If
+the cloud drops mid-sentence it switches to on-device by itself, and if Chrome's recognition can't
+run at all (another browser, or offline without the pack) it falls back to Moonshine base, an open
+model that runs on the GPU and downloads only then (about 150 MB). The console logs
+`[speech] engine: cloud | device | model`. To force one at the booth, add `?stt=cloud`,
+`?stt=device` or `?stt=model` to the URL.
 
-For no buttons at all, tap the headphones (voice mode). It listens the whole time, sends what you
-said once you pause for about a second, and the coach answers out loud. It stops listening
-while the coach talks so it never hears itself. Tap the headphones again to turn it off. In a
-loud room, plain dictation (the mic) is the safer choice.
+To talk instead of typing, tap the mic in the chat box, speak (the words fill the box as you go),
+and tap it again. Check them, then press Enter.
+
+For no buttons at all, turn on Hands-free (on the step card, or the round button in the chat box).
+It listens the whole time and the line under the instruction shows what it hears. "Check" (or
+"I'm done") starts a check, "repeat" replays the step, "next step" moves on after a FIX, intake
+questions can be answered out loud ("left arm"), and anything else goes to the coach, who answers
+out loud. It stops listening while the coach talks so it never hears itself. In a very loud room,
+the chat box mic is the safer choice.
 
 ## Accuracy for the proof slide
 

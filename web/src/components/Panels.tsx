@@ -335,10 +335,12 @@ export function StepCard({
   badge,
   voice = 'off',
   onToggleVoice,
+  hintLive = false,
 }: {
   badge?: string
   voice?: VoiceMode
   onToggleVoice?: () => void
+  hintLive?: boolean // the hint is the words being heard right now: show it brighter
   steps: Step[]
   index: number
   status?: CardStatus
@@ -390,7 +392,7 @@ export function StepCard({
             {headline}
           </div>
           {hint && (
-            <div className="mt-2 text-base text-muted-foreground" aria-live="polite">
+            <div className={cn('mt-2 text-base', hintLive ? 'font-medium text-foreground' : 'text-muted-foreground')} aria-live="polite">
               {hint}
             </div>
           )}
