@@ -1,9 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
-import { CheckCircle, HelpCircle, MessageChatSquare, Send01, XClose, XCircle } from '@untitledui/icons'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { CheckCircle, Cube01, HelpCircle, MessageChatSquare, Send01, XClose, XCircle } from '@untitledui/icons'
 import { EARTH_ONE_WAY_MIN, EARTH_ONE_WAY_MS } from '@/lib/earth'
 import { cn } from '@/lib/utils'
 import { onScreen, ringAround } from '@/lib/videoMap'
-import type { FeedItem, Spot } from '@/types'
+import type { FeedItem, Spot, Step, VisualLabels } from '@/types'
+
+// three.js only loads when someone opens View details.
+const Arm3D = lazy(() => import('./Arm3D'))
+
+export type Details = { labels: VisualLabels; steps: Step[]; side: 'left' | 'right' }
 
 // Chat type scale (booth screen, read from 3 m): title 18px, body 17px, labels and metadata 14px.
 const TONE_ICON = { info: Send01, pass: CheckCircle, fix: XCircle, unsure: HelpCircle } as const
@@ -165,6 +170,30 @@ function Composer({ onSend, sending }: { onSend: (text: string) => void; sending
   )
 }
 
+// View details: a looping 3D how-to of the step this coach message belongs to.
+function StepDetails({ item, details, expanded, onToggle }: { item: FeedItem; details: Details; expanded: boolean; onToggle: () => void }) {
+  const step = details.steps.find(s => s.id === item.stepId)
+  if (!step) return null
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={expanded}
+        className="label mt-2 flex items-center gap-1.5 rounded-(--radius) border border-foreground px-2.5 py-1 transition-[scale,background-color] duration-150 ease-(--ease-out-strong) hover:bg-foreground/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground focus-visible:outline-solid active:scale-[0.97] motion-reduce:transition-none"
+      >
+        <Cube01 size={16} />
+        {expanded ? 'Hide details' : 'View details'}
+      </button>
+      {expanded && (
+        <Suspense fallback={<div className="mt-2 aspect-video w-full rounded-(--radius) border border-border" />}>
+          <Arm3D stepId={step.id} caption={step.visual?.caption} labels={details.labels} side={details.side} />
+        </Suspense>
+      )}
+    </>
+  )
+}
+
 // Slides in over the right side of the camera page.
 export function Feed({
   items,
@@ -172,14 +201,17 @@ export function Feed({
   onClose,
   onSend,
   sending = false,
+  details,
 }: {
   items: FeedItem[]
   open: boolean
   onClose: () => void
   onSend?: (text: string) => void
   sending?: boolean
+  details?: Details
 }) {
   const [now, setNow] = useState(() => Date.now())
+  const [shown, setShown] = useState<number | null>(null)
   const list = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -224,10 +256,14 @@ export function Feed({
               className={cn(
                 'animate-in fade-in slide-in-from-bottom-2 max-w-[85%] rounded-(--radius) px-4 py-3 text-[17px] leading-snug duration-300',
                 item.kind === 'crew' ? 'ml-auto border border-foreground' : 'bg-surface',
+                shown === item.id && 'max-w-none',
               )}
             >
               <div className="label mb-1 text-muted-foreground">{item.kind === 'crew' ? 'Crew' : 'Flight Surgeon'}</div>
               {item.text}
+              {item.kind === 'ai' && item.stepId && details && (
+                <StepDetails item={item} details={details} expanded={shown === item.id && open} onToggle={() => setShown(s => (s === item.id ? null : item.id))} />
+              )}
             </div>
           ),
         )}

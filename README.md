@@ -77,7 +77,9 @@ The app runs as one flow: a start page with a systems check (camera, network, cl
 on-device AI, Earth link), a short intake survey, then the camera page for Assess and Treat,
 and a hand-off record at the end. A chat button on the camera page slides out the link to Earth:
 what the AI said, what the crew did, and every photo and finding sent to Earth, with a ring
-where the AI looked and a 20 minute travel time. After a check, the same ring is drawn on the live
+where the AI looked and a 20 minute travel time. Each coach instruction has a **View details**
+button that opens a looping 3D arm showing how to do that step (three.js, bundled, works
+offline). After a check, the same ring is drawn on the live
 camera in the verdict color while the verdict is up. When the tighten step passes, a "Tourniquet
 on" timer starts at the top left and the time it went on goes into the hand-off record. The
 camera page also tracks the red wound and the glove by color and marks them with white brackets

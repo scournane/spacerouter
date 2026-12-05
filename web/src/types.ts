@@ -8,6 +8,18 @@ export type Step = {
   question: string
   fix: string
   pass: string
+  visual?: { caption: string }
+}
+
+// Labels drawn on the 3D how-to (View details in the feed).
+export type VisualLabels = {
+  hand_end: string
+  shoulder_end: string
+  wound: string
+  target: string
+  note_time: string
+  left_arm: string
+  right_arm: string
 }
 
 export type Protocol = {
@@ -23,6 +35,7 @@ export type Protocol = {
   cant_tell: string
   // Words drawn over the camera. timer_step: the step whose pass starts the tourniquet timer.
   overlay: { timer_step: string; timer: string; applied_at: string; wound: string; hand: string; frame_hint: string }
+  visual?: VisualLabels
 }
 
 export type Answer = 'yes' | 'no' | 'cant_tell'
@@ -87,4 +100,6 @@ export type FeedItem = {
   title?: string
   verdict?: string
   meta?: string
+  // Coach lines tied to a protocol step get View details (a 3D how-to of that step).
+  stepId?: string
 } & Spot
