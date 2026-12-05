@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { CheckCircle, Cube01, HelpCircle, MessageChatSquare, Send01, XClose, XCircle } from '@untitledui/icons'
+import { ArrowUp, CheckCircle, Cube01, HelpCircle, MessageChatSquare, Microphone01, Recording02, Send01, StopCircle, XClose, XCircle } from '@untitledui/icons'
+import { dictationSupported, startRecording, startVoiceMode, type Recording, type VoiceState } from '@/lib/dictation'
 import { EARTH_ONE_WAY_MIN, EARTH_ONE_WAY_MS } from '@/lib/earth'
+import { isSpeaking, stopSpeech } from '@/lib/speech'
 import { cn } from '@/lib/utils'
 import { onScreen, ringAround } from '@/lib/videoMap'
 import type { FeedItem, Spot, Step, VisualLabels } from '@/types'
@@ -10,10 +12,8 @@ const Arm3D = lazy(() => import('./Arm3D'))
 
 export type Details = { labels: VisualLabels; steps: Step[]; side: 'left' | 'right' }
 
-// Chat type scale (booth screen, read from 3 m): title 18px, body 17px, labels and metadata 14px.
 const TONE_ICON = { info: Send01, pass: CheckCircle, fix: XCircle, unsure: HelpCircle } as const
 const TONE_COLOR = { info: 'text-foreground', pass: 'text-pass', fix: 'text-fix', unsure: 'text-unsure' } as const
-const TONE_RULE = { info: 'border-l-foreground', pass: 'border-l-pass', fix: 'border-l-fix', unsure: 'border-l-unsure' } as const
 const SWEEP_MS = 1800
 
 // Types out the newest Earth update so the feed reads as the agent writing it live.
@@ -37,7 +37,7 @@ function Shot({ src, spot, tone }: { src: string; spot: Spot; tone: FeedItem['to
   const [size, setSize] = useState<[number, number]>([16, 9])
   const ring = spot.point ? ringAround(spot.point, spot.box, size[0], size[1], 16, 9) : null
   return (
-    <div className="relative mt-2 overflow-hidden rounded-(--radius)">
+    <div className="relative mt-2 overflow-hidden rounded-2xl">
       <img
         src={src}
         alt=""
@@ -79,9 +79,9 @@ function Uplink({ item, now, live }: { item: FeedItem; now: number; live: boolea
   const left = item.at + EARTH_ONE_WAY_MS - now
   const mins = Math.ceil(left / 60_000)
   return (
-    <div className={cn('animate-in fade-in slide-in-from-bottom-2 rounded-(--radius) border border-l-[3px] border-border p-4 duration-300', TONE_RULE[item.tone])}>
-      <div className="label flex items-center gap-2 text-muted-foreground tabular-nums">
-        <Send01 size={16} className="shrink-0" />
+    <div className="animate-in fade-in slide-in-from-bottom-2 rounded-[20px] border border-border bg-card p-4 duration-300">
+      <div className="label flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
+        <Send01 size={14} className="shrink-0" />
         {left > 0 ? (
           <>
             Sending to Earth
@@ -93,17 +93,17 @@ function Uplink({ item, now, live }: { item: FeedItem; now: number; live: boolea
         )}
       </div>
       <div className="mt-2 flex items-center gap-3">
-        <div className="text-lg leading-snug font-semibold">{item.title}</div>
+        <div className="text-base leading-snug font-semibold">{item.title}</div>
         {item.verdict && (
-          <span className={cn('label ml-auto flex shrink-0 items-center gap-1.5 font-semibold', TONE_COLOR[item.tone])}>
-            <Icon size={18} />
+          <span className={cn('ml-auto flex shrink-0 items-center gap-1.5 text-sm font-semibold', TONE_COLOR[item.tone])}>
+            <Icon size={16} />
             {item.verdict}
           </span>
         )}
       </div>
       {item.image && <Shot src={item.image} spot={item} tone={item.tone} />}
       {item.text && (
-        <p className="mt-2 text-[17px] leading-snug">
+        <p className="mt-2 text-[15px] leading-relaxed">
           <Typed text={item.text} live={live} />
         </p>
       )}
@@ -117,15 +117,14 @@ export function ChatButton({ count, onClick }: { count: number; onClick: () => v
     <button
       type="button"
       onClick={onClick}
-      aria-label="Open the link to Earth"
-      className="absolute top-6 right-6 flex size-16 items-center justify-center rounded-full border-2 border-foreground bg-black/80 transition-[scale] duration-150 ease-(--ease-out-strong) hover:bg-black active:scale-[0.95]"
+      aria-label="Open the chat with Earth and the coach"
+      className="absolute top-6 right-6 flex h-12 items-center gap-2 rounded-full border border-border bg-background/85 pr-2 pl-4 text-base font-medium shadow-lg backdrop-blur transition-[scale,background-color] duration-150 ease-(--ease-out-strong) hover:bg-accent active:scale-[0.96]"
     >
-      <MessageChatSquare size={28} />
-      {count > 0 && (
-        <span className="absolute -top-1 -right-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-foreground px-1.5 text-sm font-semibold text-background tabular-nums">
-          {count}
-        </span>
-      )}
+      <MessageChatSquare size={20} />
+      Chat
+      <span className="flex h-8 min-w-8 items-center justify-center rounded-full bg-foreground px-2 text-sm font-semibold text-background tabular-nums">
+        {count}
+      </span>
     </button>
   )
 }
@@ -134,38 +133,151 @@ export function ChatButton({ count, onClick }: { count: number; onClick: () => v
 // disables while an answer is on its way.
 function Composer({ onSend, sending }: { onSend: (text: string) => void; sending: boolean }) {
   const [text, setText] = useState('')
+  const [mic, setMic] = useState<'idle' | 'recording' | 'transcribing'>('idle')
+  const [voice, setVoice] = useState<'off' | 'starting' | VoiceState>('off')
+  const rec = useRef<Recording | null>(null)
+  const stopVoice = useRef<(() => void) | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  // Voice mode reads these from the audio thread's callback, so keep them current.
+  const live = useRef({ onSend, sending })
+  useEffect(() => {
+    live.current = { onSend, sending }
+  })
+
+  useEffect(
+    () => () => {
+      rec.current?.cancel()
+      stopVoice.current?.()
+    },
+    [],
+  )
+
+  // Hands-free: talk, pause, and it sends. The coach answers out loud, then it listens again.
+  async function toggleVoice() {
+    if (voice !== 'off') {
+      stopVoice.current?.()
+      stopVoice.current = null
+      setVoice('off')
+      return
+    }
+    setVoice('starting')
+    try {
+      stopSpeech()
+      stopVoice.current = await startVoiceMode(
+        words => live.current.onSend(words),
+        setVoice,
+        () => isSpeaking() || live.current.sending,
+      )
+    } catch {
+      setVoice('off') // mic blocked or missing
+    }
+  }
+
   function submit(e: React.FormEvent) {
     e.preventDefault()
     const q = text.trim()
-    if (!q || sending) return
+    if (!q || sending || mic !== 'idle') return
     onSend(q)
     setText('')
   }
+
+  // Tap to talk, tap again to stop. The words land in the box to check or edit, like dictation.
+  async function toggleMic() {
+    if (mic === 'transcribing') return
+    if (mic === 'recording') {
+      const r = rec.current
+      rec.current = null
+      setMic('transcribing')
+      const words = r ? await r.stop() : null
+      setMic('idle')
+      if (words) setText(t => (t.trim() ? `${t.trim()} ${words}` : words).slice(0, 300))
+      input.current?.focus()
+      return
+    }
+    try {
+      stopSpeech() // so the mic doesn't hear the coach
+      rec.current = await startRecording()
+      setMic('recording')
+    } catch {
+      setMic('idle') // mic blocked or missing: typing still works
+    }
+  }
+
+  const placeholder =
+    voice === 'hearing'
+      ? 'Hearing you…'
+      : voice === 'transcribing'
+        ? 'Writing it down…'
+        : voice !== 'off'
+          ? sending
+            ? 'Getting the answer…'
+            : 'Voice mode on · just talk'
+          : mic === 'recording'
+            ? 'Listening… tap the mic to stop'
+            : mic === 'transcribing'
+              ? 'Writing it down…'
+              : 'Ask the coach…'
+  const ghost =
+    'flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[scale,background-color,color] duration-150 ease-(--ease-out-strong) hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-solid active:scale-[0.92] disabled:opacity-40 motion-reduce:transition-none'
+  const circle =
+    'flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-[scale,opacity] duration-150 ease-(--ease-out-strong) hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground focus-visible:outline-solid active:scale-[0.92] disabled:opacity-40 motion-reduce:transition-none'
+  const canDictate = dictationSupported()
+  const typed = text.trim().length > 0
+
   return (
-    <form onSubmit={submit} className="flex gap-2 border-t p-3">
+    <form onSubmit={submit} className="px-3 pt-1 pb-3">
       <label htmlFor="ask-coach" className="sr-only">
         Ask the coach
       </label>
-      <input
-        id="ask-coach"
-        name="question"
-        type="text"
-        autoComplete="off"
-        enterKeyHint="send"
-        maxLength={300}
-        value={text}
-        onChange={e => setText(e.target.value)}
-        placeholder="Ask the coach…"
-        className="h-11 min-w-0 flex-1 rounded-(--radius) border border-input bg-transparent px-3 text-base text-foreground transition-[border-color] duration-150 placeholder:text-muted-foreground hover:border-muted-foreground focus-visible:border-foreground focus-visible:outline-none"
-      />
-      <button
-        type="submit"
-        disabled={sending}
-        aria-label={sending ? 'Waiting for the answer' : 'Send'}
-        className="flex size-11 shrink-0 items-center justify-center rounded-(--radius) border border-foreground transition-[scale,background-color] duration-150 ease-(--ease-out-strong) hover:bg-foreground/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground focus-visible:outline-solid active:scale-[0.95] disabled:border-faint disabled:text-faint motion-reduce:transition-none"
-      >
-        <Send01 size={20} />
-      </button>
+      <div className="flex items-center gap-1 rounded-full border border-border bg-muted py-1.5 pr-1.5 pl-4 transition-[border-color] duration-150 focus-within:border-input">
+        <input
+          ref={input}
+          id="ask-coach"
+          name="question"
+          type="text"
+          autoComplete="off"
+          enterKeyHint="send"
+          maxLength={300}
+          value={text}
+          onChange={e => setText(e.target.value)}
+          placeholder={placeholder}
+          className="h-10 min-w-0 flex-1 bg-transparent text-[15px] text-foreground placeholder:text-muted-foreground focus-visible:outline-none"
+        />
+        {canDictate && voice === 'off' && (
+          <button
+            type="button"
+            onClick={toggleMic}
+            disabled={mic === 'transcribing'}
+            aria-pressed={mic === 'recording'}
+            aria-label={mic === 'recording' ? 'Stop and transcribe' : 'Talk instead of typing'}
+            title="Dictate"
+            className={cn(ghost, mic === 'recording' && 'animate-pulse bg-foreground text-background hover:bg-foreground hover:text-background')}
+          >
+            {mic === 'recording' ? <StopCircle size={20} /> : <Microphone01 size={20} />}
+          </button>
+        )}
+        {typed && voice === 'off' ? (
+          <button type="submit" disabled={sending || mic !== 'idle'} aria-label={sending ? 'Waiting for the answer' : 'Send'} className={circle}>
+            <ArrowUp size={20} />
+          </button>
+        ) : canDictate ? (
+          <button
+            type="button"
+            onClick={toggleVoice}
+            disabled={voice === 'starting' || mic !== 'idle'}
+            aria-pressed={voice !== 'off'}
+            aria-label={voice !== 'off' ? 'Turn voice mode off' : 'Voice mode: just talk, no buttons'}
+            title={voice !== 'off' ? 'End voice mode' : 'Voice mode'}
+            className={cn(circle, voice !== 'off' && 'ring-2 ring-foreground/30 ring-offset-2 ring-offset-muted', voice === 'hearing' && 'animate-pulse')}
+          >
+            {voice !== 'off' ? <XClose size={20} /> : <Recording02 size={20} />}
+          </button>
+        ) : (
+          <button type="submit" disabled={sending || !typed} aria-label="Send" className={circle}>
+            <Send01 size={20} />
+          </button>
+        )}
+      </div>
     </form>
   )
 }
@@ -180,13 +292,13 @@ function StepDetails({ item, details, expanded, onToggle }: { item: FeedItem; de
         type="button"
         onClick={onToggle}
         aria-expanded={expanded}
-        className="label mt-2 flex items-center gap-1.5 rounded-(--radius) border border-foreground px-2.5 py-1 transition-[scale,background-color] duration-150 ease-(--ease-out-strong) hover:bg-foreground/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground focus-visible:outline-solid active:scale-[0.97] motion-reduce:transition-none"
+        className="mt-2 flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-sm font-medium transition-[scale,background-color] duration-150 ease-(--ease-out-strong) hover:bg-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground focus-visible:outline-solid active:scale-[0.97] motion-reduce:transition-none"
       >
         <Cube01 size={16} />
         {expanded ? 'Hide details' : 'View details'}
       </button>
       {expanded && (
-        <Suspense fallback={<div className="mt-2 aspect-video w-full rounded-(--radius) border border-border" />}>
+        <Suspense fallback={<div className="mt-2 aspect-video w-full rounded-2xl border border-border" />}>
           <Arm3D stepId={step.id} caption={step.visual?.caption} labels={details.labels} side={details.side} />
         </Suspense>
       )}
@@ -231,22 +343,27 @@ export function Feed({
   return (
     <aside
       className={cn(
-        'absolute inset-y-0 right-0 z-20 flex w-[420px] flex-col border-l bg-black/95 transition-transform duration-300 ease-(--ease-out-strong)',
+        'absolute inset-y-0 right-0 z-20 flex w-[420px] flex-col border-l border-border bg-background/95 backdrop-blur-xl transition-transform duration-300 ease-(--ease-out-strong)',
         open ? 'translate-x-0' : 'pointer-events-none translate-x-full',
       )}
       aria-hidden={!open}
       inert={!open}
     >
-      <div className="flex items-center gap-3 border-b px-4 py-3">
-        <span className="label text-base font-semibold">Link to Earth</span>
-        <span className="label rounded-(--radius) border border-border px-2 py-0.5 text-muted-foreground tabular-nums">
-          {EARTH_ONE_WAY_MIN} min signal delay
-        </span>
-        <button type="button" onClick={onClose} className="ml-auto text-muted-foreground hover:text-foreground" aria-label="Close">
-          <XClose size={20} />
+      <div className="flex items-center gap-3 px-4 pt-4 pb-3">
+        <div className="min-w-0">
+          <div className="text-base font-semibold">Link to Earth</div>
+          <div className="text-sm text-muted-foreground tabular-nums">{EARTH_ONE_WAY_MIN} min signal delay</div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="ml-auto flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          aria-label="Close"
+        >
+          <XClose size={18} />
         </button>
       </div>
-      <div ref={list} className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
+      <div ref={list} className="flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-4 pb-4">
         {items.map(item =>
           item.kind === 'earth' ? (
             <Uplink key={item.id} item={item} now={now} live={item.id === lastEarth} />
@@ -254,12 +371,12 @@ export function Feed({
             <div
               key={item.id}
               className={cn(
-                'animate-in fade-in slide-in-from-bottom-2 max-w-[85%] rounded-(--radius) px-4 py-3 text-[17px] leading-snug duration-300',
-                item.kind === 'crew' ? 'ml-auto border border-foreground' : 'bg-surface',
-                shown === item.id && 'max-w-none',
+                'animate-in fade-in slide-in-from-bottom-2 w-fit max-w-[85%] rounded-[20px] px-4 py-2.5 text-[15px] leading-relaxed duration-300',
+                item.kind === 'crew' ? 'ml-auto rounded-br-md bg-foreground text-background' : 'rounded-bl-md bg-muted',
+                shown === item.id && 'w-full max-w-none',
               )}
             >
-              <div className="label mb-1 text-muted-foreground">{item.kind === 'crew' ? 'Crew' : 'Flight Surgeon'}</div>
+              <span className="sr-only">{item.kind === 'crew' ? 'Crew: ' : 'Flight Surgeon: '}</span>
               {item.text}
               {item.kind === 'ai' && item.stepId && details && (
                 <StepDetails item={item} details={details} expanded={shown === item.id && open} onToggle={() => setShown(s => (s === item.id ? null : item.id))} />
@@ -268,9 +385,8 @@ export function Feed({
           ),
         )}
         {sending && (
-          <div className="animate-in fade-in max-w-[85%] rounded-(--radius) bg-surface px-4 py-3 text-[17px] leading-snug text-muted-foreground duration-300" role="status">
-            <div className="label mb-1">Flight Surgeon</div>
-            Thinking…
+          <div className="animate-in fade-in w-fit rounded-[20px] rounded-bl-md bg-muted px-4 py-2.5 text-[15px] text-muted-foreground duration-300" role="status">
+            <span className="animate-pulse">Thinking…</span>
           </div>
         )}
       </div>

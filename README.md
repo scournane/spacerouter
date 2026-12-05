@@ -9,7 +9,7 @@ This is a training tool, not clinical decision support. It runs on a cloud visio
 ## How it works
 
 The trainee presses **Call Earth**, which starts a 20-minute countdown for a reply from Earth.
-The app then reads out the first instruction and shows it as a caption.
+The app then reads out the first instruction and shows it in the step list on the left.
 
 After each step, the trainee presses **Check my work**. The browser takes a still photo from the
 webcam and sends it to our Node server, which asks the vision model a single yes/no question about
@@ -81,15 +81,20 @@ offline) turns as you scroll, and a diagram shows where each check goes as the l
 model, then the laptop model, with everything queued for Earth). A bar at the top tracks scroll
 and turns into a green **View demo** link at the end. The app is at `/demo`.
 
+Several injuries can run at once: a sidebar lists each one (where, who, which step, last message), **+** starts a new one at intake, and each keeps its own steps, checks and chat. Reset only restarts the one on screen.
+
 The app runs as one flow: a start page with a systems check (camera, network, cloud AI,
 on-device AI, Earth link), a short intake survey, then the camera page for Assess and Treat,
-and a hand-off record at the end. A chat button on the camera page slides out the link to Earth:
+and a hand-off record at the end. On the camera page a card at the bottom shows the current
+instruction and the Check button. A chat button on the camera page slides out the link to Earth:
 what the AI said, what the crew did, and every photo and finding sent to Earth, with a ring
 where the AI looked and a 20 minute travel time. Each coach instruction has a **View details**
 button that opens a looping 3D arm showing how to do that step (three.js, bundled, works
-offline). After a check, the same ring is drawn on the live
+offline). In the chat box, the mic dictates a question (Whisper, on the laptop), and voice mode
+(the round button while the box is empty) listens hands-free, sends when you pause, and the coach
+answers out loud (see OFFLINE.md). After a check, the same ring is drawn on the live
 camera in the verdict color while the verdict is up. When the tighten step passes, a "Tourniquet
-on" timer starts at the top left and the time it went on goes into the hand-off record. The
+on" timer starts at the top left (one per injury) and the time it went on goes into the hand-off record. The
 camera page also tracks the red wound and the glove by color and marks them with white brackets
 (the glove color in `setup.colors` is still a placeholder; set `hand` to null to turn it off). On Assess, the check's ring snaps to
 the red wound when the AI's point is close. `npm test` runs the tracker and mapping tests, and

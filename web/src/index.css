@@ -1,13 +1,9 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource/barlow/400.css";
-@import "@fontsource/barlow/500.css";
-@import "@fontsource/barlow/600.css";
-@import "@fontsource/barlow/700.css";
 
 @theme inline {
-  --font-sans: "Barlow", system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   --font-heading: var(--font-sans);
 
   --color-background: var(--background);
@@ -29,7 +25,6 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-faint: var(--faint);
-  --color-surface: var(--surface);
   --color-pass: var(--pass);
   --color-fix: var(--fix);
   --color-unsure: var(--unsure);
@@ -41,33 +36,31 @@
   --radius-2xl: calc(var(--radius) * 1.8);
 }
 
-/* Mission-control readout (see DESIGN.md): black, off-white, hairlines. Color only for status. */
+/* Soft dark chat (see DESIGN.md): near-black, gray surfaces, rounded bubbles. Color only for status. */
 :root {
-  --background: #000000;
-  --foreground: #f0f0fa;
-  --card: #000000;
-  --card-foreground: #f0f0fa;
-  --popover: #000000;
-  --popover-foreground: #f0f0fa;
-  --primary: #f0f0fa;
-  --primary-foreground: #000000;
-  --secondary: #000000;
-  --secondary-foreground: #f0f0fa;
-  --muted: #0b0b0d;
-  --muted-foreground: #9a9aa3;
-  --faint: #545457;
-  /* Coach messages in the Earth chat sit on this near-black, so they read apart from crew and uplinks. */
-  --surface: #131317;
-  --accent: #111114;
-  --accent-foreground: #f0f0fa;
-  --destructive: #e5484d;
-  --border: #404040;
-  --input: #545457;
-  --ring: #f0f0fa;
-  --pass: #2ea043;
-  --fix: #e5484d;
-  --unsure: #d29922;
-  --radius: 4px;
+  --background: #0b0b0c;
+  --foreground: #f5f5f7;
+  --card: #161618;
+  --card-foreground: #f5f5f7;
+  --popover: #1c1c1f;
+  --popover-foreground: #f5f5f7;
+  --primary: #f5f5f7;
+  --primary-foreground: #0b0b0c;
+  --secondary: #1f1f22;
+  --secondary-foreground: #f5f5f7;
+  --muted: #1f1f22;
+  --muted-foreground: #98989f;
+  --faint: #5a5a60;
+  --accent: #2a2a2d;
+  --accent-foreground: #f5f5f7;
+  --destructive: #ff453a;
+  --border: #2a2a2d;
+  --input: #3a3a3e;
+  --ring: #f5f5f7;
+  --pass: #30d158;
+  --fix: #ff453a;
+  --unsure: #ffd60a;
+  --radius: 14px;
   /* Strong ease-out for things that enter or answer a press (Emil Kowalski's curve). */
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: dark;
@@ -115,7 +108,7 @@
 
 @layer components {
   .label {
-    @apply text-sm font-medium tracking-[0.1em] uppercase;
+    @apply text-sm font-medium;
   }
 }
 
@@ -128,4 +121,3 @@
     transform: translateX(0);
   }
 }
-
