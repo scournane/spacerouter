@@ -73,6 +73,8 @@ Then open a pull request on GitHub and merge it once the app still runs. Feature
 
 ## Status
 
+Several injuries can run at once: a sidebar lists each one (where, who, which step, last message), **+** starts a new one at intake, and each keeps its own steps, checks and chat. Reset only restarts the one on screen.
+
 The app runs as one flow: a start page with a systems check (camera, network, cloud AI,
 on-device AI, Earth link), a short intake survey, then the camera page for Assess and Treat,
 and a hand-off record at the end. A chat button on the camera page slides out the link to Earth:

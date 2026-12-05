@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera01 } from '@untitledui/icons'
+import { CaseList, type CaseSummary } from '@/components/Cases'
 import { ChatButton, Feed } from '@/components/Feed'
 import {
   ActionCard,
@@ -21,30 +22,62 @@ import type { FeedItem, Health, Phase, Protocol, RunCheck, Tone, Verdict } from 
 const MAX_STRIKES = 2
 const VERDICT_WORD = { yes: 'PASS', no: 'FIX', cant_tell: 'UNCLEAR' } as const
 
+// Everything about one injury. Several can run side by side, each in its own chat.
+type Case = CaseSummary & {
+  verdict: Verdict
+  caption: string
+  busy: boolean
+  checks: RunCheck[]
+  summary: string
+  intakeIndex: number
+  asking: boolean
+}
+
+function newCase(number: number, phase: Phase = 'start', feed: FeedItem[] = []): Case {
+  return {
+    id: crypto.randomUUID(),
+    number,
+    createdAt: Date.now(),
+    phase,
+    index: 0,
+    answers: [],
+    feed,
+    verdict: { kind: 'idle' },
+    caption: '',
+    busy: false,
+    checks: [],
+    summary: '',
+    intakeIndex: 0,
+    asking: false,
+  }
+}
+
 export default function App() {
   const [protocol, setProtocol] = useState<Protocol | null>(null)
   const [health, setHealth] = useState<Health | null>(null)
-  const [phase, setPhase] = useState<Phase>('start')
-  const [index, setIndex] = useState(0)
-  const [verdict, setVerdict] = useState<Verdict>({ kind: 'idle' })
-  const [caption, setCaption] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [checks, setChecks] = useState<RunCheck[]>([])
-  const [summary, setSummary] = useState('')
-  const [feed, setFeed] = useState<FeedItem[]>([])
+  const [cases, setCases] = useState<Case[]>(() => [newCase(1)])
+  const [activeId, setActiveId] = useState(() => cases[0].id)
   const [feedOpen, setFeedOpen] = useState(false)
-  const [intakeIndex, setIntakeIndex] = useState(0)
-  const [answers, setAnswers] = useState<{ question: string; answer: string }[]>([])
   const [online, setOnline] = useState(() => navigator.onLine)
   const [connectStartedAt, setConnectStartedAt] = useState(() => Date.now())
   const [shownRows, setShownRows] = useState(0)
   const [, setTick] = useState(0)
-  const [asking, setAsking] = useState(false)
 
-  // Per-run bookkeeping. Reset swaps in a new object, so a check that was in flight
-  // when Reset was pressed sees a different run and drops its result.
-  const run = useRef({ id: crypto.randomUUID(), strikes: {} as Record<string, number>, fixes: 0, busy: false })
+  // Per-case bookkeeping outside React state. Reset swaps in a case with a new id, so a check
+  // that was in flight finds its case gone and drops its result. Checks and answers that land
+  // while you're on another case are still posted to their own case, just not spoken.
+  const active = useRef(activeId)
+  const live = useRef(new Set([activeId]))
+  const tallies = useRef<Record<string, { strikes: Record<string, number>; fixes: number; busy: boolean }>>({})
+  const tally = (id: string) => (tallies.current[id] ??= { strikes: {}, fixes: 0, busy: false })
   const feedId = useRef(0)
+
+  const current = cases.find(c => c.id === activeId) ?? cases[0]
+  const { phase, index, verdict, caption, busy, checks, summary, feed, intakeIndex, answers, asking } = current
+
+  function patch(id: string, fn: (c: Case) => Partial<Case>) {
+    setCases(list => list.map(c => (c.id === id ? { ...c, ...fn(c) } : c)))
+  }
 
   const camera = useCamera()
 
@@ -97,31 +130,51 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey)
   })
 
-  function post(kind: FeedItem['kind'], text: string, tone: Tone = 'info', image?: string | null, point?: [number, number] | null) {
+  function post(id: string, kind: FeedItem['kind'], text: string, tone: Tone = 'info', image?: string | null, point?: [number, number] | null) {
     const item = { id: ++feedId.current, kind, text, at: Date.now(), tone, image, point }
-    setFeed(list => [...list, item])
+    patch(id, c => ({ feed: [...c.feed, item] }))
   }
 
-  function say(text: string) {
-    setCaption(text)
-    post('ai', text)
-    return speak(text)
+  function say(id: string, text: string) {
+    patch(id, () => ({ caption: text }))
+    post(id, 'ai', text)
+    return active.current === id ? speak(text) : Promise.resolve()
+  }
+
+  function selectCase(id: string) {
+    if (id === active.current) return
+    stopSpeech()
+    active.current = id
+    setActiveId(id)
+  }
+
+  // A new injury skips the systems check (it already passed) and opens straight on intake.
+  function onNewCase() {
+    unlockSpeech()
+    if (cases.every(c => c.phase === 'start')) return
+    const number = Math.max(...cases.map(c => c.number)) + 1
+    const event: FeedItem = { id: ++feedId.current, kind: 'earth', text: 'MEDICAL EVENT\nCrew member injured. AI coach engaged on Mars.\nIntake follows.', at: Date.now(), tone: 'info' }
+    const c = newCase(number, 'intake', [event])
+    live.current.add(c.id)
+    setCases(list => [...list, c])
+    setFeedOpen(false)
+    selectCase(c.id)
   }
 
   // Type to the coach (from the feed). The server answers from the protocol only, or says it's
   // out of scope, on the cloud model or the laptop in Mars mode. The answer is posted, captioned and spoken.
   async function onAsk(question: string) {
     unlockSpeech()
+    const id = current.id
     if (!protocol || asking) return
-    const myRun = run.current
     const stepId = phase === 'done' ? null : (protocol.steps[index]?.id ?? null)
-    post('crew', question)
-    setAsking(true)
-    const r = await postAsk(stepId, question, myRun.id)
-    if (run.current !== myRun) return
-    setAsking(false)
-    if (r.error) return post('ai', r.answer, 'unsure')
-    say(r.answer)
+    post(id, 'crew', question)
+    patch(id, () => ({ asking: true }))
+    const r = await postAsk(stepId, question, id)
+    if (!live.current.has(id)) return
+    patch(id, () => ({ asking: false }))
+    if (r.error) return post(id, 'ai', r.answer, 'unsure')
+    say(id, r.answer)
   }
 
   // ---- Systems check rows ----
@@ -171,56 +224,56 @@ export default function App() {
   function onStart() {
     unlockSpeech()
     if (!protocol) return
-    post('earth', 'MEDICAL EVENT\nCrew member injured. AI coach engaged on Mars.\nIntake follows.')
-    setPhase('intake')
-    setIntakeIndex(0)
-    setAnswers([])
+    const id = current.id
+    post(id, 'earth', 'MEDICAL EVENT\nCrew member injured. AI coach engaged on Mars.\nIntake follows.')
+    patch(id, () => ({ phase: 'intake', intakeIndex: 0, answers: [] }))
   }
 
   function onAnswer(option: { label: string; stop?: boolean }) {
     if (!protocol) return
+    const id = current.id
     const q = protocol.intake[intakeIndex]
     const next = [...answers, { question: q.question, answer: option.label }]
-    setAnswers(next)
-    post('crew', `${q.question} ${option.label}.`)
+    patch(id, () => ({ answers: next }))
+    post(id, 'crew', `${q.question} ${option.label}.`)
     if (option.stop) {
-      post('earth', `INTAKE\n${next.map(a => `${a.question} ${a.answer}`).join('\n')}\nOutside this protocol. Crew told to get help.`, 'unsure')
-      setPhase('stopped')
-      say(protocol.intake_stop)
+      post(id, 'earth', `INTAKE\n${next.map(a => `${a.question} ${a.answer}`).join('\n')}\nOutside this protocol. Crew told to get help.`, 'unsure')
+      patch(id, () => ({ phase: 'stopped' }))
+      say(id, protocol.intake_stop)
       return
     }
-    if (intakeIndex < protocol.intake.length - 1) return setIntakeIndex(intakeIndex + 1)
-    post('earth', `INTAKE\n${next.map(a => `${a.question} ${a.answer}`).join('\n')}\nProtocol selected: tourniquet.`)
-    setPhase('running')
-    setIndex(0)
-    say(`Earth has the intake. Messages take ${EARTH_ONE_WAY_MIN} minutes, so I'll work with you now. ${protocol.steps[0].say}`)
+    if (intakeIndex < protocol.intake.length - 1) return patch(id, () => ({ intakeIndex: intakeIndex + 1 }))
+    post(id, 'earth', `INTAKE\n${next.map(a => `${a.question} ${a.answer}`).join('\n')}\nProtocol selected: tourniquet.`)
+    patch(id, () => ({ phase: 'running', index: 0 }))
+    say(id, `Earth has the intake. Messages take ${EARTH_ONE_WAY_MIN} minutes, so I'll work with you now. ${protocol.steps[0].say}`)
   }
 
   async function onCheck() {
     unlockSpeech()
-    if (!protocol || run.current.busy || phase !== 'running') return
-    const myRun = run.current
+    const id = current.id
+    const t = tally(id)
+    if (!protocol || t.busy || phase !== 'running') return
     const step = protocol.steps[index]
 
-    myRun.busy = true
-    setBusy(true)
-    post('crew', 'Check my work.')
-    setVerdict({ kind: 'checking', title: 'Checking' })
+    t.busy = true
+    patch(id, () => ({ busy: true, verdict: { kind: 'checking', title: 'Checking' } }))
+    post(id, 'crew', 'Check my work.')
     const image = camera.grabFrame()
     const r = image
-      ? await postCheck(step.id, image, myRun.id)
+      ? await postCheck(step.id, image, id)
       : { answer: 'cant_tell' as const, reason: 'Camera is not running. Allow the camera and reload.', ms: null, seen: '' }
-    if (run.current !== myRun) return
+    if (!live.current.has(id)) return
     // A pass keeps the button locked until the next step is up, so the same step can't be checked twice.
     if (r.answer !== 'yes') {
-      myRun.busy = false
-      setBusy(false)
+      t.busy = false
+      patch(id, () => ({ busy: false }))
     }
-    setChecks(list => [...list, { stepTitle: step.title, answer: r.answer, reason: r.reason, image, at: new Date().toISOString() }])
+    patch(id, c => ({ checks: [...c.checks, { stepTitle: step.title, answer: r.answer, reason: r.reason, image, at: new Date().toISOString() }] }))
 
     const secs = r.ms !== null ? `${(r.ms / 1000).toFixed(1)} s` : ''
     const tone: Tone = r.answer === 'yes' ? 'pass' : r.answer === 'no' ? 'fix' : 'unsure'
     post(
+      id,
       'earth',
       [
         `${step.title.toUpperCase()} · ${VERDICT_WORD[r.answer]}`,
@@ -236,66 +289,58 @@ export default function App() {
     )
 
     if (r.answer === 'yes') {
-      setVerdict({ kind: 'pass', title: 'Pass', reason: `${r.reason || step.pass}${secs ? ` · AI ${secs}` : ''}` })
-      await say(step.pass)
-      if (run.current !== myRun) return
-      myRun.busy = false
-      setBusy(false)
-      setVerdict({ kind: 'idle' })
-      if (index === protocol.steps.length - 1) return finish()
-      setIndex(index + 1)
-      say(protocol.steps[index + 1].say)
+      patch(id, () => ({ verdict: { kind: 'pass', title: 'Pass', reason: `${r.reason || step.pass}${secs ? ` · AI ${secs}` : ''}` } }))
+      await say(id, step.pass)
+      if (!live.current.has(id)) return
+      t.busy = false
+      patch(id, () => ({ busy: false, verdict: { kind: 'idle' } }))
+      if (index === protocol.steps.length - 1) return finish(id)
+      patch(id, () => ({ index: index + 1 }))
+      say(id, protocol.steps[index + 1].say)
       return
     }
 
     if (r.answer === 'no') {
-      myRun.fixes++
-      myRun.strikes[step.id] = (myRun.strikes[step.id] ?? 0) + 1
-      if (myRun.strikes[step.id] >= MAX_STRIKES) {
-        setPhase('help')
-        setVerdict({ kind: 'help', title: 'Get help', reason: r.reason })
-        post('earth', `ALERT\nTwo failed checks on "${step.title}". Crew told to stop and get help.`, 'fix')
-        say(protocol.get_help)
+      t.fixes++
+      t.strikes[step.id] = (t.strikes[step.id] ?? 0) + 1
+      if (t.strikes[step.id] >= MAX_STRIKES) {
+        patch(id, () => ({ phase: 'help', verdict: { kind: 'help', title: 'Get help', reason: r.reason } }))
+        post(id, 'earth', `ALERT\nTwo failed checks on "${step.title}". Crew told to stop and get help.`, 'fix')
+        say(id, protocol.get_help)
       } else {
-        setVerdict({ kind: 'fix', title: 'Fix', reason: `${r.reason}${secs ? ` · AI ${secs}` : ''}` })
-        say(step.fix)
+        patch(id, () => ({ verdict: { kind: 'fix', title: 'Fix', reason: `${r.reason}${secs ? ` · AI ${secs}` : ''}` } }))
+        say(id, step.fix)
       }
       return
     }
 
-    setVerdict({ kind: 'unsure', title: "Can't tell", reason: r.reason })
-    say(protocol.cant_tell)
+    patch(id, () => ({ verdict: { kind: 'unsure', title: "Can't tell", reason: r.reason } }))
+    say(id, protocol.cant_tell)
   }
 
-  function finish() {
+  function finish(id: string) {
     if (!protocol) return
     const at = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
     const n = protocol.steps.length
-    const fixes = run.current.fixes
+    const fixes = tally(id).fixes
     const line = `Tourniquet on at ${at}. ${n} of ${n} checks passed, ${fixes} correction${fixes === 1 ? '' : 's'}.`
-    post('earth', `HAND-OFF REPORT\n${line}\nRequesting Earth's plan for next care.`, 'pass')
-    setPhase('done')
-    setSummary(line)
-    say(`${protocol.done.say} The full report reaches Earth in ${EARTH_ONE_WAY_MIN} minutes.`)
+    post(id, 'earth', `HAND-OFF REPORT\n${line}\nRequesting Earth's plan for next care.`, 'pass')
+    patch(id, () => ({ phase: 'done', summary: line }))
+    say(id, `${protocol.done.say} The full report reaches Earth in ${EARTH_ONE_WAY_MIN} minutes.`)
   }
 
+  // Starts the case you're looking at over. Other injuries are left alone.
   function onReset() {
     stopSpeech()
-    run.current = { id: crypto.randomUUID(), strikes: {}, fixes: 0, busy: false }
-    setPhase('start')
-    setIntakeIndex(0)
-    setAnswers([])
+    const fresh = newCase(current.number)
+    live.current.delete(current.id)
+    live.current.add(fresh.id)
+    setCases(list => list.map(c => (c.id === current.id ? fresh : c)))
+    active.current = fresh.id
+    setActiveId(fresh.id)
     setShownRows(0)
     setConnectStartedAt(Date.now())
-    setIndex(0)
-    setBusy(false)
-    setChecks([])
-    setSummary('')
-    setFeed([])
     setFeedOpen(false)
-    setVerdict({ kind: 'idle' })
-    setCaption('')
-    setAsking(false)
   }
 
   const step = protocol?.steps[index]
@@ -323,6 +368,9 @@ export default function App() {
       />
 
       <div className="flex min-h-0">
+        {(cases.length > 1 || phase !== 'start') && (
+          <CaseList cases={cases} activeId={activeId} protocol={protocol} onSelect={selectCase} onNew={onNewCase} />
+        )}
         <main className="relative min-h-0 min-w-0 flex-1 overflow-clip bg-black">
           <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
 
