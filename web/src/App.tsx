@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Caption, EarthPanel, Header, StepPanel, VerdictPanel } from '@/components/Panels'
 import { useCamera } from '@/hooks/useCamera'
 import { useEarth } from '@/hooks/useEarth'
-import { getHealth, getProtocol, postCheck } from '@/lib/api'
+import { getHealth, getProtocol, postCheck, setMars } from '@/lib/api'
 import { speak, stopSpeech, unlockSpeech } from '@/lib/speech'
 import type { Health, Phase, Protocol, Verdict } from '@/types'
 
@@ -21,6 +21,7 @@ export default function App() {
   const [caption, setCaption] = useState(START_CAPTION)
   const [busy, setBusy] = useState(false)
   const [lastMs, setLastMs] = useState<number | null>(null)
+  const [lastLocal, setLastLocal] = useState(false)
 
   // Per-run bookkeeping. Reset swaps in a new object, so a check that was in flight
   // when Reset was pressed sees a different run and drops its result.
@@ -31,8 +32,28 @@ export default function App() {
 
   useEffect(() => {
     getProtocol().then(setProtocol)
-    getHealth().then(setHealth)
   }, [])
+
+  // The server can switch to the on-device model whenever the cloud drops, so keep the badge live.
+  useEffect(() => {
+    const refresh = () => getHealth().then(setHealth).catch(() => {})
+    refresh()
+    const timer = setInterval(refresh, 2000)
+    return () => clearInterval(timer)
+  }, [])
+
+  async function toggleMars() {
+    await setMars(!health?.mars_switch)
+    getHealth().then(setHealth).catch(() => {})
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'm' || e.key === 'M') toggleMars()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  })
 
   useEffect(() => {
     if (camera.error) setCaption(`Camera problem: ${camera.error}. Allow the camera and reload.`)
@@ -74,6 +95,7 @@ export default function App() {
     myRun.busy = false
     setBusy(false)
     setLastMs(r.ms)
+    setLastLocal(r.mode === 'local')
 
     if (r.answer === 'yes') {
       setVerdict({ kind: 'pass', title: 'Pass', reason: r.reason || step.pass })
@@ -134,14 +156,14 @@ export default function App() {
 
   return (
     <div className="grid h-full grid-rows-[auto_1fr_auto_auto]">
-      <Header health={health} reviewStatus={protocol?.review_status ?? ''} />
+      <Header health={health} reviewStatus={protocol?.review_status ?? ''} onToggleMars={toggleMars} />
 
       <main className="grid min-h-0 grid-cols-[1fr_420px] gap-4 px-6 pt-4">
         <section className="min-h-0 overflow-hidden rounded-xl bg-black">
           <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-contain" />
         </section>
         <aside className="flex min-h-0 flex-col gap-3">
-          <EarthPanel msLeft={earth.msLeft} lastMs={lastMs} />
+          <EarthPanel msLeft={earth.msLeft} lastMs={lastMs} local={lastLocal} />
           {protocol && <StepPanel steps={protocol.steps} index={index} phase={phase} />}
           <VerdictPanel verdict={verdict} />
         </aside>

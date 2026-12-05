@@ -26,9 +26,17 @@ export type CheckResult = {
   seen?: string
   ms: number | null
   model?: string
+  mode?: 'cloud' | 'local'
 }
 
-export type Health = { provider: string; model: string; problem: string | null }
+export type Health = {
+  provider: string
+  model: string
+  problem: string | null
+  mode?: 'cloud' | 'local' | 'none'
+  mars_switch?: boolean
+  local_model?: string
+}
 
 export type Phase = 'idle' | 'running' | 'help' | 'done'
 

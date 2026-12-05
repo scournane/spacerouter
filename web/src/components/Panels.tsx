@@ -1,19 +1,32 @@
-import { AlertTriangle, Check, CheckCircle, CheckVerified01, HelpCircle, Signal01, XCircle } from '@untitledui/icons'
+import { AlertTriangle, Check, CheckCircle, CheckVerified01, CpuChip01, HelpCircle, Signal01, XCircle } from '@untitledui/icons'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import type { Health, Phase, Step, Verdict } from '@/types'
 
-export function Header({ health, reviewStatus }: { health: Health | null; reviewStatus: string }) {
+export function Header({
+  health,
+  reviewStatus,
+  onToggleMars,
+}: {
+  health: Health | null
+  reviewStatus: string
+  onToggleMars: () => void
+}) {
+  const local = health?.mode === 'local'
   return (
     <header className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
       <h1 className="text-xl font-semibold tracking-tight">Flight Surgeon</h1>
       <span className="mr-auto text-sm text-muted-foreground">AI coach that watches hands-on work</span>
       <Badge variant="outline">Training</Badge>
       <Badge variant="outline">Protocol: {reviewStatus.toLowerCase()}</Badge>
-      <Badge variant="outline" className={cn(health?.problem && 'border-fix text-fix')}>
-        {health?.problem ?? `Cloud model: ${health?.model ?? '…'}`}
-      </Badge>
+      <button type="button" onClick={onToggleMars} title="Mars mode (M)">
+        <Badge variant="outline" className={cn(health?.problem && 'border-fix text-fix', local && 'border-unsure text-foreground')}>
+          {local && <CpuChip01 size={14} />}
+          {health?.problem ??
+            (local ? `Mars mode: on-device model ${health?.local_model}` : `Cloud model: ${health?.model ?? '…'}`)}
+        </Badge>
+      </button>
     </header>
   )
 }
@@ -23,7 +36,7 @@ function clock(ms: number) {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
 
-export function EarthPanel({ msLeft, lastMs }: { msLeft: number | null; lastMs: number | null }) {
+export function EarthPanel({ msLeft, lastMs, local }: { msLeft: number | null; lastMs: number | null; local: boolean }) {
   return (
     <Card className={cn('gap-1 px-5 py-4', msLeft !== null && 'ring-foreground/30')}>
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -37,7 +50,7 @@ export function EarthPanel({ msLeft, lastMs }: { msLeft: number | null; lastMs: 
         {msLeft === null ? 'Not called' : msLeft > 0 ? 'Waiting for a doctor on Earth' : 'Reply due'}
       </div>
       <div className="min-h-6 pt-1 text-base font-medium text-[#a7cdb0]">
-        {lastMs !== null && `AI coach answered in ${(lastMs / 1000).toFixed(1)} s`}
+        {lastMs !== null && `AI coach answered${local ? ' on this laptop' : ''} in ${(lastMs / 1000).toFixed(1)} s`}
       </div>
     </Card>
   )

@@ -22,3 +22,11 @@ export async function postCheck(stepId: string, image: string, runId: string): P
     return { answer: 'cant_tell', reason: `Connection problem: ${(e as Error).message}`, ms: null }
   }
 }
+
+export async function setMars(on: boolean): Promise<void> {
+  await fetch('/api/mars', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ on }),
+  }).catch(() => {})
+}
