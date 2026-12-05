@@ -147,6 +147,8 @@ export function IntakePage({
   answers,
   onAnswer,
   onBack,
+  guided,
+  onToggleGuided,
 }: {
   question: string
   options: { label: string; stop?: boolean }[]
@@ -155,9 +157,17 @@ export function IntakePage({
   answers: { question: string; answer: string }[]
   onAnswer: (option: { label: string; stop?: boolean }) => void
   onBack?: () => void
+  guided?: boolean
+  onToggleGuided?: () => void
 }) {
   return (
     <div className="absolute inset-0 flex flex-col justify-center bg-background px-16">
+      {onToggleGuided && (
+        <label htmlFor="extended-guidance" className="absolute right-8 bottom-8 flex cursor-pointer items-center gap-3 text-base font-medium text-muted-foreground">
+          <Switch id="extended-guidance" checked={!!guided} onCheckedChange={onToggleGuided} className="data-[state=checked]:bg-foreground" />
+          Extended guidance
+        </label>
+      )}
       <div className="max-w-[860px]">
         <div className="flex items-center gap-4 text-muted-foreground">
           {index > 0 && onBack && (
