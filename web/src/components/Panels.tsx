@@ -3,6 +3,7 @@ import {
   Camera01,
   CheckCircle,
   CheckVerified01,
+  Circle,
   CpuChip01,
   Globe02,
   HelpCircle,
@@ -76,7 +77,7 @@ export function TopBar({
       <button type="button" onClick={onToggleMars} title="Mars mode (M)">
         <Tag className={cn(local ? 'border-fix text-fix' : 'text-muted-foreground')}>
           {local ? <CpuChip01 size={16} /> : <Signal01 size={16} />}
-          {local ? 'Mars mode · on-device AI' : 'Cloud AI'}
+          {local ? 'Mars mode' : 'Cloud AI'}
         </Tag>
       </button>
       <button type="button" onClick={onReset} className="label flex items-center gap-2 text-muted-foreground hover:text-foreground">
@@ -131,19 +132,27 @@ export function StartPage({
           {status ?? 'Systems check'}
         </div>
         <ol className="relative mt-6 ml-3 border-l border-border">
-          {rows.slice(0, shown).map(r => (
-            <li key={r.label} className="animate-in fade-in slide-in-from-left-2 relative pb-7 pl-9 duration-500">
-              <span className="absolute -left-[12px] top-0.5 bg-black">
-                <StatusIcon state={r.state} />
-              </span>
-              <div className="label flex items-center gap-2 text-lg">
-                <r.icon size={18} className="text-muted-foreground" /> {r.label}
-              </div>
-              <div className={cn('mt-1 text-lg', r.state === 'ok' ? 'text-foreground' : r.state === 'checking' ? 'text-muted-foreground' : 'text-unsure')}>
-                {r.detail}
-              </div>
-            </li>
-          ))}
+          {rows.map((r, i) => {
+            const waiting = i >= shown
+            return (
+              <li key={r.label} className="relative pb-7 pl-9">
+                <span className="absolute -left-[12px] top-0.5 bg-black">
+                  {waiting ? <Circle size={22} className="text-faint" /> : <StatusIcon state={r.state} />}
+                </span>
+                <div className={cn('label flex items-center gap-2 text-lg', waiting && 'text-faint')}>
+                  <r.icon size={18} className={waiting ? 'text-faint' : 'text-muted-foreground'} /> {r.label}
+                </div>
+                <div
+                  className={cn(
+                    'mt-1 text-lg',
+                    waiting ? 'text-faint' : r.state === 'ok' ? 'text-foreground' : r.state === 'checking' ? 'text-muted-foreground' : 'text-unsure',
+                  )}
+                >
+                  {waiting ? 'Waiting' : r.detail}
+                </div>
+              </li>
+            )
+          })}
         </ol>
       </div>
     </div>
