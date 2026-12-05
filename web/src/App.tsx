@@ -16,8 +16,9 @@ import {
 import { useCamera } from '@/hooks/useCamera'
 import { getHealth, getProtocol, postAsk, postCheck, setMars } from '@/lib/api'
 import { EARTH_ONE_WAY_MIN } from '@/lib/earth'
+import { findBlobs, sampleVideo, snapToBlob } from '@/lib/track'
 import { speak, stopSpeech, unlockSpeech } from '@/lib/speech'
-import type { FeedItem, Health, Phase, Protocol, RunCheck, Tone, Verdict } from '@/types'
+import type { FeedItem, Health, Phase, Protocol, RunCheck, Spot, Tone, Verdict } from '@/types'
 
 const MAX_STRIKES = 2
 const VERDICT_WORD = { yes: 'PASS', no: 'FIX', cant_tell: 'UNCLEAR' } as const
@@ -99,8 +100,8 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey)
   })
 
-  function post(kind: FeedItem['kind'], text: string, tone: Tone = 'info', image?: string | null, point?: [number, number] | null) {
-    const item = { id: ++feedId.current, kind, text, at: Date.now(), tone, image, point }
+  function post(kind: FeedItem['kind'], text: string, tone: Tone = 'info', image?: string | null, spot?: Spot) {
+    const item = { id: ++feedId.current, kind, text, at: Date.now(), tone, image, ...spot }
     setFeed(list => [...list, item])
   }
 
@@ -209,6 +210,9 @@ export default function App() {
     post('crew', 'Check my work.')
     setVerdict({ kind: 'checking', title: 'Checking' })
     const image = camera.grabFrame()
+    // The red tape in the same frame, to correct the AI's ring on the Assess step.
+    const sample = camera.videoRef.current && sampleVideo(camera.videoRef.current, document.createElement('canvas'))
+    const wounds = sample ? findBlobs(sample.data, sample.w, sample.h, protocol.setup.colors.wound) : []
     const r = image
       ? await postCheck(step.id, image, myRun.id)
       : { answer: 'cant_tell' as const, reason: 'Camera is not running. Allow the camera and reload.', ms: null, seen: '' }
@@ -220,6 +224,10 @@ export default function App() {
     }
     setChecks(list => [...list, { stepTitle: step.title, answer: r.answer, reason: r.reason, image, at: new Date().toISOString() }])
 
+    // On Assess the AI looks at the wound, so a red blob near its point is the better ring.
+    // Later steps look at the strap, so their ring stays where the AI put it.
+    const snapped = step.phase === 'assess' && r.point ? snapToBlob(r.point, wounds) : null
+    const spot: Spot = snapped ?? { point: r.point, box: r.box }
     const secs = r.ms !== null ? `${(r.ms / 1000).toFixed(1)} s` : ''
     const tone: Tone = r.answer === 'yes' ? 'pass' : r.answer === 'no' ? 'fix' : 'unsure'
     post(
@@ -234,7 +242,7 @@ export default function App() {
         .join('\n'),
       tone,
       image,
-      r.point,
+      spot,
     )
 
     if (r.answer === 'yes') {
@@ -243,7 +251,7 @@ export default function App() {
         myRun.appliedAt = Date.now()
         setAppliedAt(myRun.appliedAt)
       }
-      setVerdict({ kind: 'pass', title: 'Pass', reason: `${r.reason || step.pass}${secs ? ` · AI ${secs}` : ''}`, point: r.point })
+      setVerdict({ kind: 'pass', title: 'Pass', reason: `${r.reason || step.pass}${secs ? ` · AI ${secs}` : ''}`, ...spot })
       await say(step.pass)
       if (run.current !== myRun) return
       myRun.busy = false
@@ -260,17 +268,17 @@ export default function App() {
       myRun.strikes[step.id] = (myRun.strikes[step.id] ?? 0) + 1
       if (myRun.strikes[step.id] >= MAX_STRIKES) {
         setPhase('help')
-        setVerdict({ kind: 'help', title: 'Get help', reason: r.reason, point: r.point })
+        setVerdict({ kind: 'help', title: 'Get help', reason: r.reason, ...spot })
         post('earth', `ALERT\nTwo failed checks on "${step.title}". Crew told to stop and get help.`, 'fix')
         say(protocol.get_help)
       } else {
-        setVerdict({ kind: 'fix', title: 'Fix', reason: `${r.reason}${secs ? ` · AI ${secs}` : ''}`, point: r.point })
+        setVerdict({ kind: 'fix', title: 'Fix', reason: `${r.reason}${secs ? ` · AI ${secs}` : ''}`, ...spot })
         say(step.fix)
       }
       return
     }
 
-    setVerdict({ kind: 'unsure', title: "Can't tell", reason: r.reason, point: r.point })
+    setVerdict({ kind: 'unsure', title: "Can't tell", reason: r.reason, ...spot })
     say(protocol.cant_tell)
   }
 
@@ -334,7 +342,17 @@ export default function App() {
         <main className="relative min-h-0 min-w-0 flex-1 overflow-clip bg-black">
           <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
 
-          {protocol && <Overlay video={camera.videoRef} verdict={verdict} appliedAt={appliedAt} timerLabel={protocol.overlay.timer} />}
+          {protocol && (
+            <Overlay
+              video={camera.videoRef}
+              verdict={verdict}
+              appliedAt={appliedAt}
+              words={protocol.overlay}
+              colors={protocol.setup.colors}
+              tracking={phase === 'running' || phase === 'help' || phase === 'stopped'}
+              assess={phase === 'running' && step?.phase === 'assess'}
+            />
+          )}
 
           <VerdictBanner verdict={verdict} right={feedOpen ? 'right-[444px]' : 'right-[104px]'} top={appliedAt !== null ? 'top-20' : 'top-6'} />
 
