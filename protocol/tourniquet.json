@@ -1,0 +1,40 @@
+{
+  "id": "arm-tourniquet-prop",
+  "title": "Tourniquet on an arm (prop arm training)",
+  "review_status": "NEEDS REVIEW",
+  "review_note": "Drafted by non-clinician students from general public bleeding-control training concepts (2-3 in / 5-8 cm above the wound toward the heart, not on the wound, pull tight). Must be checked by someone medically trained. Training only, not clinical decision support.",
+  "setup": {
+    "prop": "Rolled towel in a light sleeve = the arm. A glove on one end = the HAND end. The other end = the SHOULDER end.",
+    "wound": "Red tape around the middle of the arm.",
+    "tourniquet": "A brightly colored strap.",
+    "camera": "Whole prop arm across the frame, glove and both ends visible."
+  },
+  "steps": [
+    {
+      "id": "place",
+      "title": "Place the tourniquet",
+      "say": "Wrap the strap two to three inches above the wound, toward the shoulder.",
+      "question": "Is the bright strap wrapped around the arm on the SHOULDER side of the red tape, meaning on the side of the red tape AWAY from the glove, and not covering the red tape?",
+      "fix": "Move the strap above the wound: two to three inches toward the shoulder, off the wound.",
+      "pass": "Good. That's above the wound."
+    },
+    {
+      "id": "tighten",
+      "title": "Tighten and secure",
+      "say": "Now pull the strap tight and fasten it.",
+      "question": "Is the bright strap fastened (buckled, tied, or the free end tucked) and pulled snug so the sleeve is visibly pinched in under it?",
+      "fix": "Pull the strap tighter and fasten the end so it can't loosen.",
+      "pass": "Good. The tourniquet is tight and secured."
+    }
+  ],
+  "done": {
+    "say": "Tourniquet applied. Note the time, don't loosen it, and get the patient to care.",
+    "after_care": [
+      "Note the time the tourniquet went on.",
+      "Do not loosen or remove it.",
+      "Get the patient to definitive care."
+    ]
+  },
+  "get_help": "Stop. Two checks failed on this step. Get help from someone trained before continuing.",
+  "cant_tell": "I can't see clearly. Show the whole arm, glove included, and check again."
+}

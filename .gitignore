@@ -1,0 +1,6 @@
+.env
+node_modules/
+captures/
+logs/
+eval/
+.DS_Store
