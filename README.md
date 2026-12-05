@@ -73,7 +73,9 @@ Then open a pull request on GitHub and merge it once the app still runs. Feature
 
 ## Status
 
-The full flow works when tested against a stand-in model. It hasn't been tested on the real
-model yet: we're waiting on the API key, and the prop arm needs a glove on the hand end so the
-model can tell which way the arm points. Next up are the first real model test, a set of
-labeled prop photos for the eval, and a timed 60-second demo run.
+The booth screen is rebuilt in React in the mission-control style from DESIGN.md: a start screen,
+Pass or Fix over the camera, the Earth countdown with the AI's answer time, and a training record
+with a photo of every check at the end. The whole flow works against a stand-in model. It hasn't
+been tested on the real model yet: we're waiting on the API key (or Ollama for Mars mode), and
+the prop arm needs a glove on the hand end. Next up are the logo, the first real model test, a
+set of labeled prop photos for the eval, and a timed 60-second demo run.

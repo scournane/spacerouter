@@ -1,4 +1,4 @@
-// Tiny server: serves public/, exposes the protocol, proxies checks to the model.
+// Tiny server: serves the built frontend (web/dist), exposes the protocol, proxies checks to the model.
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -9,9 +9,7 @@ import { logCheck } from './log.js';
 import * as offline from './offline.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// Serve the built React app when it exists; fall back to the old plain page.
-const BUILT = path.join(ROOT, 'web', 'dist');
-const PUBLIC = existsSync(path.join(BUILT, 'index.html')) ? BUILT : path.join(ROOT, 'public');
+const PUBLIC = path.join(ROOT, 'web', 'dist');
 const PROTOCOL = path.join(ROOT, 'protocol', 'tourniquet.json');
 const PORT = Number(process.env.PORT || 3000);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' };
@@ -84,6 +82,7 @@ http.createServer(async (req, res) => {
   }
 }).listen(PORT, () => {
   console.log(`Flight Surgeon on http://localhost:${PORT}  provider=${config.provider} model=${config.model || '(unset)'}  on-device=${offline.local.model}`);
+  if (!existsSync(path.join(PUBLIC, 'index.html'))) console.warn('  ! Frontend not built yet: run `npm run setup` once, then `npm run build`');
   const p = configProblem();
   if (p) console.warn(`  ! ${p}`);
   offline.startLinkCheck(config);

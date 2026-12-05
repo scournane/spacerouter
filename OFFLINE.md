@@ -18,8 +18,8 @@ part that needed an offline path.
 | Mars switch on (press **M** or click the model badge) | Laptop model |
 | No `API_KEY` in `.env` at all | Laptop model |
 
-The badge at the top right shows **🔴 Mars mode · on-device model: …** whenever the laptop is
-answering, and the timer line reads "AI coach answered on this laptop in X s".
+The badge at the top right turns red and reads **Mars mode · <model>** whenever the laptop is
+answering, and the AI coach time under the Earth countdown adds "on this laptop".
 
 ## Setup (download at home, not on venue Wi-Fi)
 
@@ -37,7 +37,7 @@ Mars mode before the demo so it's warm.
 
 ## Hour 6 test
 
-1. `npm start`, then open http://localhost:3000. The badge should say `cloud model: …`.
+1. `npm start`, then open http://localhost:3000. The badge should say `Cloud · <model>`.
 2. Turn the Wi-Fi off. Within a few seconds the badge flips to Mars mode.
 3. Press **Check my work** with the prop in view. You should get PASS, FIX or CAN'T TELL with
    "on this laptop" under the Earth countdown.
