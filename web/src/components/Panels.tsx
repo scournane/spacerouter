@@ -372,7 +372,7 @@ export function StepCard({
           {step?.title}
         </span>
         <span className="text-faint tabular-nums">
-          Step {index + 1} of {steps.length}
+          {index + 1}/{steps.length}
         </span>
         {badge && (
           <span className="ml-auto flex items-center gap-1.5 rounded-full border border-unsure/50 px-3 py-1 text-sm font-medium text-unsure">
@@ -391,8 +391,8 @@ export function StepCard({
           <div key={headline} className="animate-in fade-in slide-in-from-bottom-1 text-3xl leading-tight font-semibold text-pretty duration-300">
             {headline}
           </div>
-          {hint && (
-            <div className={cn('mt-2 text-base', hintLive ? 'font-medium text-foreground' : 'text-muted-foreground')} aria-live="polite">
+          {hint && hintLive && (
+            <div className="mt-2 text-base font-medium text-foreground" aria-live="polite">
               {hint}
             </div>
           )}
