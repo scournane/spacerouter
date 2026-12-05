@@ -102,9 +102,11 @@ offline). In the chat box, the mic dictates a question (Chrome's speech recognit
 answers out loud (see OFFLINE.md). After a check, the same ring is drawn on the live
 camera in the verdict color while the verdict is up. When the tighten step passes, a "Tourniquet
 on" timer starts at the top left (one per injury) and the time it went on goes into the hand-off record. The
-camera page also tracks the red wound and the glove by color and marks them with white brackets
-(the glove color in `setup.colors` is still a placeholder; set `hand` to null to turn it off). On Assess, the check's ring snaps to
-the red wound when the AI's point is close. `npm test` runs the tracker and mapping tests, and
+camera page also tracks the red wound by color and marks it with a box. The check's ring snaps to
+the red wound the tracker finds, and on Place and Tighten the tracker also checks that the band
+(paper or cloth) stays off the wound. `npm test` runs the tracker and mapping tests, and
 `npm --prefix web run captures` runs the tracker on the saved check photos. Checks run on xAI
-`grok-4.20-0309-non-reasoning` (about a second each), and fall back to the laptop model (Mars
-mode) when the cloud can't be reached. Set `PROVIDER=xai`, `API_KEY` and `MODEL` in `.env`.
+`grok-4.3` (about 10 seconds each; the photo is sent when Check is pressed, so the hold-still
+countdown covers part of the wait), and fall back to the laptop model (Mars mode) when the cloud
+can't be reached. Set `PROVIDER=xai`, `API_KEY` and `MODEL` in `.env`. The intake screen has an
+Extended guidance switch.
