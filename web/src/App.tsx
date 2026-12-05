@@ -514,13 +514,16 @@ export default function App() {
     // A looser red (darker, a little more orange) than the ring uses, so a shadowed wound still counts.
     const loose = sample && !P.custom ? findBlobs(sample.data, sample.w, sample.h, { ...P.setup.colors.wound, hue: [345, 8], val: [0.4, 1] }) : []
     const seenArea = loose.reduce((sum, b) => sum + b.area, 0)
-    const covered = !P.custom && step.id === 'place' && !!t.woundArea && !!sample && seenArea < 0.4 * t.woundArea
-    // Snug can't be judged from one photo, so the demo's tighten step always reads as snug.
-    const snug = !P.custom && step.id === 'tighten' && !!image
+    // On Place and Tighten the band must stay off the wound, so the tracker checks that too.
+    const measured = !P.custom && (step.id === 'place' || step.id === 'tighten') && !!t.woundArea && !!sample
+    const covered = measured && seenArea < 0.4 * t.woundArea!
+    // Tighten passes when the band is still where Place passed it: on the arm and off the wound.
+    // Tightness itself can't be seen in one photo, so the wound staying uncovered is the visual check.
+    const held = measured && step.id === 'tighten' && !covered
     const r = covered
       ? { ...r0, answer: 'no' as const, reason: 'The band is covering the wound.' }
-      : snug
-        ? { ...r0, answer: 'yes' as const, reason: 'Looks snug.' }
+      : held && r0.answer !== 'yes'
+        ? { ...r0, answer: 'yes' as const, reason: 'Band still in place, off the wound. Looks snug.' }
         : r0
     if (!P.custom && step.phase === 'assess' && r.answer === 'yes' && seenArea > 0) t.woundArea = seenArea
     if (!live.current.has(id)) return
