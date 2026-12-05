@@ -6,7 +6,10 @@ import { findBlob, findBlobs, snapToBlob, type ColorSpec } from '../src/lib/trac
 import { ringAround } from '../src/lib/videoMap.ts'
 
 const protocol = JSON.parse(readFileSync(new URL('../../protocol/tourniquet.json', import.meta.url), 'utf8'))
-const { wound, hand } = protocol.setup.colors as { wound: ColorSpec; hand: ColorSpec }
+const { wound } = protocol.setup.colors as { wound: ColorSpec }
+// Glove tracking is off in the protocol until the real glove color is known; test the
+// tracker with a blue nitrile glove so it is ready when a color is set.
+const hand: ColorSpec = protocol.setup.colors.hand ?? { hue: [195, 235], sat: [0.4, 1], val: [0.3, 1], area: [0.004, 0.15] }
 
 const W = 160
 const H = 90

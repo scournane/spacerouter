@@ -18,13 +18,7 @@
         "area": [0.0015, 0.15],
         "grow": { "hue": [340, 12], "sat": [0.4, 1], "val": [0.5, 1] }
       },
-      "hand": {
-        "note": "PLACEHOLDER: a blue nitrile glove. Set this to the real glove color.",
-        "hue": [195, 235],
-        "sat": [0.4, 1],
-        "val": [0.3, 1],
-        "area": [0.004, 0.15]
-      }
+      "hand": null
     }
   },
   "intake": [
