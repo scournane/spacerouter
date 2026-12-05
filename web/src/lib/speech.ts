@@ -105,6 +105,19 @@ let endAudio: (() => void) | null = null
 
 const maxMs = (text: string) => 1500 + text.split(/\s+/).length * 450
 
+// Voice mode stops listening while the coach talks (and for a moment after), so it never
+// transcribes the coach's own voice.
+let talking = 0
+let quietAt = 0
+export const isSpeaking = () => talking > 0 || performance.now() < quietAt + 600
+function talk<T>(p: Promise<T>): Promise<T> {
+  talking++
+  return p.finally(() => {
+    talking--
+    quietAt = performance.now()
+  })
+}
+
 // Must run inside a click handler, or browsers block speech.
 export function unlockSpeech() {
   if (unlocked) return
@@ -118,9 +131,9 @@ export async function speak(text: string): Promise<void> {
   const token = ++current
   const url = kokoro === 'ready' || clips.has(text) ? await within(render(text), RENDER_WAIT_MS) : null
   if (token !== current) return // stopped or replaced while rendering
-  if (url && (await playClip(url, text))) return
+  if (url && (await talk(playClip(url, text)))) return
   if (token !== current) return
-  return speakSystem(text)
+  return talk(speakSystem(text))
 }
 
 // Resolves true once the clip finishes, or false if the browser refused to play it.

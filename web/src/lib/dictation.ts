@@ -81,3 +81,112 @@ export async function startRecording(): Promise<Recording> {
     },
   }
 }
+
+// ---- Voice mode: hands-free, like ChatGPT or Claude voice ----
+// Listens all the time, notices when you start and stop talking from the loudness (the noise
+// floor adapts to the room), transcribes each turn and hands it to onText. It ignores the mic
+// whenever busy() says so: while the coach is speaking or an answer is on its way.
+
+export type VoiceState = 'listening' | 'hearing' | 'transcribing'
+
+const RATE = 16_000
+const FRAME = 1024 // 64 ms at 16 kHz
+const START_FRAMES = 3 // about 0.2 s of speech to start a turn
+const END_FRAMES = 13 // about 0.8 s of quiet ends it
+const MAX_FRAMES = 235 // 15 s cap per turn
+const MIN_SECONDS = 0.5
+// Whisper's usual guesses on background noise.
+const JUNK = /^(thank you\.?|thanks for watching\.?|you\.?|bye\.?|\.+|okay\.?)$/i
+
+export async function startVoiceMode(
+  onText: (text: string) => void,
+  onState: (s: VoiceState) => void,
+  busy: () => boolean,
+): Promise<() => void> {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  })
+  const ctx = new AudioContext({ sampleRate: RATE })
+  const src = ctx.createMediaStreamSource(stream)
+  const proc = ctx.createScriptProcessor(FRAME, 1, 1)
+  src.connect(proc)
+  proc.connect(ctx.destination) // a processor only runs when connected; its output is silence
+
+  let floor = 0.01
+  let preroll: Float32Array[] = []
+  let turn: Float32Array[] = []
+  let loudRun = 0
+  let quietRun = 0
+  let active = false
+  let transcribing = false
+  let stopped = false
+  const set = (s: VoiceState) => !stopped && onState(s)
+
+  function reset() {
+    active = false
+    turn = []
+    preroll = []
+    loudRun = 0
+    quietRun = 0
+  }
+
+  async function finish() {
+    const frames = turn
+    reset()
+    if (frames.length * FRAME < MIN_SECONDS * RATE) return set('listening')
+    const pcm = new Float32Array(frames.length * FRAME)
+    frames.forEach((f, i) => pcm.set(f, i * FRAME))
+    transcribing = true
+    set('transcribing')
+    const text = await transcribe(pcm).catch(() => null)
+    transcribing = false
+    set('listening')
+    const clean = text?.trim() ?? ''
+    if (!stopped && clean.length > 1 && !/^\[.*\]$|^\(.*\)$/.test(clean) && !JUNK.test(clean)) onText(clean.slice(0, 300))
+  }
+
+  proc.onaudioprocess = e => {
+    e.outputBuffer.getChannelData(0).fill(0)
+    if (stopped || transcribing) return
+    if (busy()) {
+      if (active || preroll.length) reset()
+      set('listening')
+      return
+    }
+    const x = new Float32Array(e.inputBuffer.getChannelData(0))
+    let sum = 0
+    for (const v of x) sum += v * v
+    const rms = Math.sqrt(sum / x.length)
+    const loud = rms > Math.max(0.012, floor * 3)
+
+    if (!active) {
+      preroll.push(x)
+      if (preroll.length > 5) preroll.shift()
+      if (loud) {
+        if (++loudRun >= START_FRAMES) {
+          active = true
+          turn = [...preroll]
+          quietRun = 0
+          set('hearing')
+        }
+      } else {
+        loudRun = 0
+        floor = floor * 0.95 + rms * 0.05
+      }
+      return
+    }
+    turn.push(x)
+    quietRun = loud ? 0 : quietRun + 1
+    if (quietRun >= END_FRAMES || turn.length >= MAX_FRAMES) void finish()
+  }
+
+  set('listening')
+  return () => {
+    stopped = true
+    proc.onaudioprocess = null
+    src.disconnect()
+    proc.disconnect()
+    for (const t of stream.getTracks()) t.stop()
+    void ctx.close()
+  }
+}

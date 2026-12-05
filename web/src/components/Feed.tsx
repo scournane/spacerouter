@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle, HelpCircle, MessageChatSquare, Microphone01, Send01, StopCircle, XClose, XCircle } from '@untitledui/icons'
-import { dictationSupported, startRecording, type Recording } from '@/lib/dictation'
+import { CheckCircle, Headphones01, HelpCircle, MessageChatSquare, Microphone01, Send01, StopCircle, XClose, XCircle } from '@untitledui/icons'
+import { dictationSupported, startRecording, startVoiceMode, type Recording, type VoiceState } from '@/lib/dictation'
 import { EARTH_ONE_WAY_MS } from '@/lib/earth'
-import { stopSpeech } from '@/lib/speech'
+import { isSpeaking, stopSpeech } from '@/lib/speech'
 import { cn } from '@/lib/utils'
 import type { FeedItem } from '@/types'
 
@@ -96,10 +96,44 @@ export function ChatButton({ count, onClick }: { count: number; onClick: () => v
 function Composer({ onSend, sending }: { onSend: (text: string) => void; sending: boolean }) {
   const [text, setText] = useState('')
   const [mic, setMic] = useState<'idle' | 'recording' | 'transcribing'>('idle')
+  const [voice, setVoice] = useState<'off' | 'starting' | VoiceState>('off')
   const rec = useRef<Recording | null>(null)
+  const stopVoice = useRef<(() => void) | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  // Voice mode reads these from the audio thread's callback, so keep them current.
+  const live = useRef({ onSend, sending })
+  useEffect(() => {
+    live.current = { onSend, sending }
+  })
 
-  useEffect(() => () => rec.current?.cancel(), [])
+  useEffect(
+    () => () => {
+      rec.current?.cancel()
+      stopVoice.current?.()
+    },
+    [],
+  )
+
+  // Hands-free: talk, pause, and it sends. The coach answers out loud, then it listens again.
+  async function toggleVoice() {
+    if (voice !== 'off') {
+      stopVoice.current?.()
+      stopVoice.current = null
+      setVoice('off')
+      return
+    }
+    setVoice('starting')
+    try {
+      stopSpeech()
+      stopVoice.current = await startVoiceMode(
+        words => live.current.onSend(words),
+        setVoice,
+        () => isSpeaking() || live.current.sending,
+      )
+    } catch {
+      setVoice('off') // mic blocked or missing
+    }
+  }
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -131,7 +165,20 @@ function Composer({ onSend, sending }: { onSend: (text: string) => void; sending
     }
   }
 
-  const placeholder = mic === 'recording' ? 'Listening… tap the mic to stop' : mic === 'transcribing' ? 'Writing it down…' : 'Ask the coach…'
+  const placeholder =
+    voice === 'hearing'
+      ? 'Hearing you…'
+      : voice === 'transcribing'
+        ? 'Writing it down…'
+        : voice !== 'off'
+          ? sending
+            ? 'Getting the answer…'
+            : 'Voice mode on · just talk'
+          : mic === 'recording'
+            ? 'Listening… tap the mic to stop'
+            : mic === 'transcribing'
+              ? 'Writing it down…'
+              : 'Ask the coach…'
   const button =
     'flex size-11 shrink-0 items-center justify-center rounded-(--radius) border border-foreground transition-[scale,background-color] duration-150 ease-(--ease-out-strong) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground focus-visible:outline-solid active:scale-[0.95] disabled:border-faint disabled:text-faint motion-reduce:transition-none'
 
@@ -154,6 +201,19 @@ function Composer({ onSend, sending }: { onSend: (text: string) => void; sending
         className="h-11 min-w-0 flex-1 rounded-(--radius) border border-input bg-transparent px-3 text-base text-foreground transition-[border-color] duration-150 placeholder:text-muted-foreground hover:border-muted-foreground focus-visible:border-foreground focus-visible:outline-none"
       />
       {dictationSupported() && (
+        <button
+          type="button"
+          onClick={toggleVoice}
+          disabled={voice === 'starting' || mic !== 'idle'}
+          aria-pressed={voice !== 'off'}
+          aria-label={voice !== 'off' ? 'Turn voice mode off' : 'Voice mode: just talk, no buttons'}
+          title={voice !== 'off' ? 'Voice mode on' : 'Voice mode'}
+          className={cn(button, voice !== 'off' ? 'bg-foreground text-background' : 'hover:bg-foreground/10', voice === 'hearing' && 'animate-pulse')}
+        >
+          <Headphones01 size={20} />
+        </button>
+      )}
+      {dictationSupported() && voice === 'off' && (
         <button
           type="button"
           onClick={toggleMic}

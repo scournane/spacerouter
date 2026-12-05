@@ -76,6 +76,11 @@ To talk instead of typing, tap the mic in the chat box, speak, and tap it again.
 (base.en, about 77 MB, also cached after the first load) writes the words into the box on the
 laptop, so you can check them before pressing Enter. It works in Mars mode too.
 
+For no buttons at all, tap the headphones (voice mode). It listens the whole time, sends what you
+said once you pause for about a second, and the coach answers out loud. It stops listening
+while the coach talks so it never hears itself. Tap the headphones again to turn it off. In a
+loud room, plain dictation (the mic) is the safer choice.
+
 ## Accuracy for the proof slide
 
 The team's eval script works for the laptop model too:
