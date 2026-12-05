@@ -1,5 +1,12 @@
 # Design guide
 
+> **Update (Dec 5):** the chat panel and theme moved to a soft dark chat look, like a dark-mode
+> messaging app: system font (no web fonts), near-black background, gray rounded surfaces, 20px
+> chat bubbles (crew in off-white on the right, coach in gray on the left), a pill-shaped chat box
+> with a round main button (voice mode, or send once you type), and sentence-case labels. Tokens
+> live in `web/src/index.css`. Status colors (PASS/FIX/CAN'T TELL) are still the only color.
+
+
 Every UI change follows this file. The look is a mission-control readout: black screen, off-white
 tracked type, hairline outlines, no decoration. The reference below describes it in full. Read
 this first section before it, because a booth screen isn't a website and a few rules change.
