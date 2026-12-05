@@ -14,6 +14,7 @@ import {
   Wifi,
   XCircle,
 } from '@untitledui/icons'
+import { TourniquetClock } from '@/components/Overlay'
 import { cn } from '@/lib/utils'
 import { EARTH_ONE_WAY_MS } from '@/lib/earth'
 import type { FeedItem, Health, RunCheck, Verdict } from '@/types'
@@ -248,12 +249,13 @@ const VERDICT_STYLE = {
 } as const
 
 // right: keeps the banner clear of the chat button, or of the chat panel when it's open.
-export function VerdictBanner({ verdict, right = 'right-[104px]' }: { verdict: Verdict; right?: string }) {
+// top: moves the banner under the tourniquet timer once that is showing.
+export function VerdictBanner({ verdict, right = 'right-[104px]', top = 'top-6' }: { verdict: Verdict; right?: string; top?: string }) {
   if (verdict.kind === 'idle' || verdict.kind === 'done') return null
   const { box, icon: Icon } = VERDICT_STYLE[verdict.kind]
   const checking = verdict.kind === 'checking'
   return (
-    <div className={cn('animate-in fade-in slide-in-from-top-2 absolute top-6 left-6 flex items-center gap-5 rounded-(--radius) px-7 py-5 transition-[right] duration-300 ease-(--ease-out-strong)', right, box)}>
+    <div className={cn('animate-in fade-in slide-in-from-top-2 absolute left-6 flex items-center gap-5 rounded-(--radius) px-7 py-5 transition-[right] duration-300 ease-(--ease-out-strong)', top, right, box)}>
       {Icon && <Icon size={checking ? 36 : 56} className={cn('shrink-0', checking && 'animate-spin')} />}
       <div>
         <div className={cn('font-bold tracking-[0.02em] uppercase', checking ? 'text-3xl' : 'text-[64px] leading-none')}>
@@ -267,7 +269,19 @@ export function VerdictBanner({ verdict, right = 'right-[104px]' }: { verdict: V
 
 const hhmmss = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
 
-export function Handoff({ summary, uplinks, checks }: { summary: string; uplinks: FeedItem[]; checks: RunCheck[] }) {
+export function Handoff({
+  summary,
+  uplinks,
+  checks,
+  appliedAt,
+  timerLabel,
+}: {
+  summary: string
+  uplinks: FeedItem[]
+  checks: RunCheck[]
+  appliedAt: number | null
+  timerLabel: string
+}) {
   const now = Date.now()
   return (
     <div className="absolute inset-0 grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-8 overflow-y-auto bg-black/95 p-8">
@@ -277,6 +291,7 @@ export function Handoff({ summary, uplinks, checks }: { summary: string; uplinks
           <div className="text-[64px] leading-none font-bold tracking-[0.02em] text-pass uppercase">Complete</div>
         </div>
         <div className="mt-3 text-xl">{summary}</div>
+        {appliedAt !== null && <TourniquetClock since={appliedAt} label={timerLabel} className="mt-4" />}
 
         <div className="label mt-8 text-muted-foreground">Sent to Earth</div>
         <ol className="mt-3 ml-2.5 border-l border-border">
@@ -285,7 +300,7 @@ export function Handoff({ summary, uplinks, checks }: { summary: string; uplinks
             return (
               <li key={p.id} className="relative pb-4 pl-6">
                 <Send01 size={18} className="absolute top-0.5 -left-2.5 bg-black text-muted-foreground" />
-                <div className="text-lg">{p.text.split('\n')[0]}</div>
+                <div className="text-lg">{p.title ?? p.text}{p.verdict ? ` · ${p.verdict}` : ''}</div>
                 <div className="text-sm text-muted-foreground tabular-nums">
                   Mars {hhmmss(p.at)} · {left > 0 ? `reaches Earth in ${Math.ceil(left / 60_000)} min` : 'received on Earth'}
                 </div>

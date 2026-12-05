@@ -112,3 +112,12 @@
   }
 }
 
+/* One thin line running out along the uplink bar while a message is on its way to Earth. */
+@keyframes uplink-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}

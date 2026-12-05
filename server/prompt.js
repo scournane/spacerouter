@@ -39,9 +39,14 @@ export function parseAnswer(text) {
   try {
     const obj = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
     const answer = ['yes', 'no', 'cant_tell'].includes(obj.answer) ? obj.answer : 'cant_tell';
-    const p = obj.point;
-    const point = Array.isArray(p) && p.length === 2 && p.every(n => typeof n === 'number' && n >= 0 && n <= 1) ? p : null;
-    return { answer, reason: String(obj.reason || ''), seen: String(obj.seen || ''), point };
+    const inRange = (a, len) => Array.isArray(a) && a.length === len && a.every(n => typeof n === 'number' && n >= 0 && n <= 1);
+    // Qwen answers boxes on a 0 to 1000 grid out of habit; scale those down to fractions.
+    let b = obj.box;
+    if (Array.isArray(b) && b.length === 4 && b.every(n => typeof n === 'number') && Math.max(...b) > 1 && Math.max(...b) <= 1000) b = b.map(n => n / 1000);
+    const box = inRange(b, 4) && b[2] > b[0] && b[3] > b[1] ? b : null;
+    // point (where the AI looked) is the box center; older replies may still send a point.
+    const point = box ? [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] : inRange(obj.point, 2) ? obj.point : null;
+    return { answer, reason: String(obj.reason || ''), seen: String(obj.seen || ''), point, box };
   } catch {
     return { answer: 'cant_tell', reason: 'Model reply was not valid JSON', seen: '' };
   }

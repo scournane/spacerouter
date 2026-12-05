@@ -1,14 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, CheckCircle, HelpCircle, MessageChatSquare, Microphone01, Recording02, Send01, StopCircle, XClose, XCircle } from '@untitledui/icons'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { ArrowUp, CheckCircle, Cube01, HelpCircle, MessageChatSquare, Microphone01, Recording02, Send01, StopCircle, XClose, XCircle } from '@untitledui/icons'
 import { dictationSupported, startRecording, startVoiceMode, type Recording, type VoiceState } from '@/lib/dictation'
-import { EARTH_ONE_WAY_MS } from '@/lib/earth'
+import { EARTH_ONE_WAY_MIN, EARTH_ONE_WAY_MS } from '@/lib/earth'
 import { isSpeaking, stopSpeech } from '@/lib/speech'
 import { cn } from '@/lib/utils'
-import type { FeedItem } from '@/types'
+import { onScreen, ringAround } from '@/lib/videoMap'
+import type { FeedItem, Spot, Step, VisualLabels } from '@/types'
 
-const hhmmss = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+// three.js only loads when someone opens View details.
+const Arm3D = lazy(() => import('./Arm3D'))
+
+export type Details = { labels: VisualLabels; steps: Step[]; side: 'left' | 'right' }
+
 const TONE_ICON = { info: Send01, pass: CheckCircle, fix: XCircle, unsure: HelpCircle } as const
 const TONE_COLOR = { info: 'text-foreground', pass: 'text-pass', fix: 'text-fix', unsure: 'text-unsure' } as const
+const SWEEP_MS = 1800
 
 // Types out the newest Earth update so the feed reads as the agent writing it live.
 function Typed({ text, live }: { text: string; live: boolean }) {
@@ -21,20 +27,27 @@ function Typed({ text, live }: { text: string; live: boolean }) {
   return (
     <>
       {text.slice(0, n)}
-      {n < text.length && <span className="ml-0.5 inline-block h-4 w-2 translate-y-0.5 bg-foreground/70" />}
+      {n < text.length && <span className="ml-0.5 inline-block h-[1em] w-[0.45em] translate-y-[0.15em] bg-foreground/70" />}
     </>
   )
 }
 
-// The photo sent to Earth, mirrored like the live camera, with a ring where the AI looked.
-function Shot({ src, point, tone }: { src: string; point?: [number, number] | null; tone: FeedItem['tone'] }) {
+// The photo sent to Earth, mirrored and cropped to 16:9 like the live camera, with a ring where the AI looked.
+function Shot({ src, spot, tone }: { src: string; spot: Spot; tone: FeedItem['tone'] }) {
+  const [size, setSize] = useState<[number, number]>([16, 9])
+  const ring = spot.point ? ringAround(spot.point, spot.box, size[0], size[1], 16, 9) : null
   return (
     <div className="relative mt-2 overflow-hidden rounded-2xl">
-      <img src={src} alt="" className="aspect-video w-full -scale-x-100 object-cover" />
-      {point && (
+      <img
+        src={src}
+        alt=""
+        className="aspect-video w-full -scale-x-100 object-cover"
+        onLoad={e => setSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])}
+      />
+      {ring && onScreen([ring.x, ring.y]) && (
         <span
-          className={cn('absolute size-14 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px]', RING_COLOR[tone])}
-          style={{ left: `${(1 - point[0]) * 100}%`, top: `${point[1] * 100}%` }}
+          className={cn('absolute aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px]', RING_COLOR[tone])}
+          style={{ left: `${ring.x * 100}%`, top: `${ring.y * 100}%`, width: ring.d ? `max(32px, calc(${ring.d * 100}% + 8px))` : '56px' }}
         />
       )}
     </div>
@@ -43,6 +56,23 @@ function Shot({ src, point, tone }: { src: string; point?: [number, number] | nu
 
 const RING_COLOR = { info: 'border-foreground', pass: 'border-pass', fix: 'border-fix', unsure: 'border-unsure' } as const
 
+// The bar beside "Sending to Earth": progress over the trip, and one thin line running out along it
+// while the message is in transit. All cards sweep in step. No sweep with reduced motion.
+function Transmit({ progress }: { progress: number }) {
+  const [delay] = useState(() => -(Date.now() % SWEEP_MS))
+  return (
+    <span className="relative h-3.5 w-20 shrink-0 overflow-hidden" aria-hidden>
+      <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-border">
+        <span className="block h-full bg-muted-foreground transition-[width] duration-1000" style={{ width: `${progress * 100}%` }} />
+      </span>
+      <span className="absolute inset-0 motion-reduce:hidden" style={{ animation: `uplink-sweep ${SWEEP_MS}ms ease-in ${delay}ms infinite` }}>
+        <span className="absolute inset-y-0 right-0 w-0.5 bg-foreground" />
+      </span>
+    </span>
+  )
+}
+
+// An update sent to Earth: transmission status, then title and verdict, photo, one detail sentence, metadata.
 function Uplink({ item, now, live }: { item: FeedItem; now: number; live: boolean }) {
   const Icon = TONE_ICON[item.tone]
   const progress = Math.min(1, (now - item.at) / EARTH_ONE_WAY_MS)
@@ -51,24 +81,33 @@ function Uplink({ item, now, live }: { item: FeedItem; now: number; live: boolea
   return (
     <div className="animate-in fade-in slide-in-from-bottom-2 rounded-[20px] border border-border bg-card p-4 duration-300">
       <div className="label flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
-        <Icon size={14} className={TONE_COLOR[item.tone]} />
+        <Send01 size={14} className="shrink-0" />
         {left > 0 ? (
           <>
             Sending to Earth
-            <span className="h-1 w-16 overflow-hidden rounded-full bg-border">
-              <span className="block h-full bg-foreground transition-[width] duration-1000" style={{ width: `${progress * 100}%` }} />
-            </span>
+            <Transmit progress={progress} />
             {mins} min
           </>
         ) : (
           'Received on Earth'
         )}
-        <span className="ml-auto">{hhmmss(item.at)}</span>
       </div>
-      {item.image && <Shot src={item.image} point={item.point} tone={item.tone} />}
-      <div className="mt-2 text-[15px] leading-relaxed whitespace-pre-line">
-        <Typed text={item.text} live={live} />
+      <div className="mt-2 flex items-center gap-3">
+        <div className="text-base leading-snug font-semibold">{item.title}</div>
+        {item.verdict && (
+          <span className={cn('ml-auto flex shrink-0 items-center gap-1.5 text-sm font-semibold', TONE_COLOR[item.tone])}>
+            <Icon size={16} />
+            {item.verdict}
+          </span>
+        )}
       </div>
+      {item.image && <Shot src={item.image} spot={item} tone={item.tone} />}
+      {item.text && (
+        <p className="mt-2 text-[15px] leading-relaxed">
+          <Typed text={item.text} live={live} />
+        </p>
+      )}
+      {item.meta && <div className="mt-1 text-sm text-muted-foreground tabular-nums">{item.meta}</div>}
     </div>
   )
 }
@@ -244,6 +283,30 @@ function Composer({ onSend, sending }: { onSend: (text: string) => void; sending
   )
 }
 
+// View details: a looping 3D how-to of the step this coach message belongs to.
+function StepDetails({ item, details, expanded, onToggle }: { item: FeedItem; details: Details; expanded: boolean; onToggle: () => void }) {
+  const step = details.steps.find(s => s.id === item.stepId)
+  if (!step) return null
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={expanded}
+        className="mt-2 flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-sm font-medium transition-[scale,background-color] duration-150 ease-(--ease-out-strong) hover:bg-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground focus-visible:outline-solid active:scale-[0.97] motion-reduce:transition-none"
+      >
+        <Cube01 size={16} />
+        {expanded ? 'Hide details' : 'View details'}
+      </button>
+      {expanded && (
+        <Suspense fallback={<div className="mt-2 aspect-video w-full rounded-2xl border border-border" />}>
+          <Arm3D stepId={step.id} caption={step.visual?.caption} labels={details.labels} side={details.side} />
+        </Suspense>
+      )}
+    </>
+  )
+}
+
 // Slides in over the right side of the camera page.
 export function Feed({
   items,
@@ -251,14 +314,17 @@ export function Feed({
   onClose,
   onSend,
   sending = false,
+  details,
 }: {
   items: FeedItem[]
   open: boolean
   onClose: () => void
   onSend?: (text: string) => void
   sending?: boolean
+  details?: Details
 }) {
   const [now, setNow] = useState(() => Date.now())
+  const [shown, setShown] = useState<number | null>(null)
   const list = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -287,7 +353,7 @@ export function Feed({
       <div className="flex items-center gap-3 px-4 pt-4 pb-3">
         <div className="min-w-0">
           <div className="text-base font-semibold">Link to Earth</div>
-          <div className="text-sm text-muted-foreground">20 min each way</div>
+          <div className="text-sm text-muted-foreground tabular-nums">{EARTH_ONE_WAY_MIN} min signal delay</div>
         </div>
         <button
           type="button"
@@ -308,10 +374,14 @@ export function Feed({
               className={cn(
                 'animate-in fade-in slide-in-from-bottom-2 w-fit max-w-[85%] rounded-[20px] px-4 py-2.5 text-[15px] leading-relaxed duration-300',
                 item.kind === 'crew' ? 'ml-auto rounded-br-md bg-foreground text-background' : 'rounded-bl-md bg-muted',
+                shown === item.id && 'w-full max-w-none',
               )}
             >
               <span className="sr-only">{item.kind === 'crew' ? 'Crew: ' : 'Flight Surgeon: '}</span>
               {item.text}
+              {item.kind === 'ai' && item.stepId && details && (
+                <StepDetails item={item} details={details} expanded={shown === item.id && open} onToggle={() => setShown(s => (s === item.id ? null : item.id))} />
+              )}
             </div>
           ),
         )}
