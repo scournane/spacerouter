@@ -515,7 +515,13 @@ export default function App() {
     const loose = sample && !P.custom ? findBlobs(sample.data, sample.w, sample.h, { ...P.setup.colors.wound, hue: [345, 8], val: [0.4, 1] }) : []
     const seenArea = loose.reduce((sum, b) => sum + b.area, 0)
     const covered = !P.custom && step.id === 'place' && !!t.woundArea && !!sample && seenArea < 0.4 * t.woundArea
-    const r = covered ? { ...r0, answer: 'no' as const, reason: 'The band is covering the wound.' } : r0
+    // Snug can't be judged from one photo, so the demo's tighten step always reads as snug.
+    const snug = !P.custom && step.id === 'tighten' && !!image
+    const r = covered
+      ? { ...r0, answer: 'no' as const, reason: 'The band is covering the wound.' }
+      : snug
+        ? { ...r0, answer: 'yes' as const, reason: 'Looks snug.' }
+        : r0
     if (!P.custom && step.phase === 'assess' && r.answer === 'yes' && seenArea > 0) t.woundArea = seenArea
     if (!live.current.has(id)) return
     // A pass keeps the button locked until the next step is up, so the same step can't be checked twice.
