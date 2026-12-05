@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera01, Loading02 } from '@untitledui/icons'
+import { ArrowRight, Camera01, Loading02 } from '@untitledui/icons'
 import { CaseList, type CaseSummary } from '@/components/Cases'
 import { ChatButton, Feed } from '@/components/Feed'
 import { Overlay } from '@/components/Overlay'
@@ -99,8 +99,8 @@ export default function App() {
   // while you're on another case are still posted to their own case, just not spoken.
   const active = useRef(activeId)
   const live = useRef(new Set([activeId]))
-  const tallies = useRef<Record<string, { strikes: Record<string, number>; fixes: number; busy: boolean; appliedAt: number | null }>>({})
-  const tally = (id: string) => (tallies.current[id] ??= { strikes: {}, fixes: 0, busy: false, appliedAt: null })
+  const tallies = useRef<Record<string, { strikes: Record<string, number>; fixes: number; overrides: number; busy: boolean; appliedAt: number | null }>>({})
+  const tally = (id: string) => (tallies.current[id] ??= { strikes: {}, fixes: 0, overrides: 0, busy: false, appliedAt: null })
   const feedId = useRef(0)
 
   const current = cases.find(c => c.id === activeId) ?? cases[0]
@@ -409,17 +409,51 @@ export default function App() {
     say(id, P.cant_tell)
   }
 
+  // The AI said FIX or can't tell, but the crew can see it's right: move on anyway. Earth is told
+  // the step was marked done by the crew, not confirmed by the AI, and the hand-off counts it.
+  async function onOverride() {
+    unlockSpeech()
+    const id = current.id
+    const t = tally(id)
+    if (!proto || t.busy || (phase !== 'running' && phase !== 'help')) return
+    const P = proto
+    const step = P.steps[index]
+    t.busy = true
+    t.overrides++
+    t.strikes[step.id] = 0
+    stopSpeech()
+    patch(id, c => ({
+      busy: true,
+      phase: 'running',
+      verdict: { kind: 'idle' },
+      checks: [...c.checks, { stepTitle: step.title, answer: 'cant_tell', reason: 'Marked done by the crew. The AI could not confirm it.', image: null, at: new Date().toISOString() }],
+    }))
+    post(id, 'crew', `${step.title}: it's done. Next step.`)
+    uplink(id, { title: step.title, verdict: 'Marked done by crew', text: "The AI couldn't confirm this step, so the crew moved on.", tone: 'unsure' })
+    if (!P.custom && step.id === P.overlay.timer_step) {
+      const at = Date.now()
+      t.appliedAt = at
+      patch(id, () => ({ appliedAt: at }))
+    }
+    t.busy = false
+    patch(id, () => ({ busy: false }))
+    if (index === P.steps.length - 1) return finish(id, P)
+    patch(id, () => ({ index: index + 1 }))
+    say(id, P.steps[index + 1].say, P.custom ? undefined : P.steps[index + 1].id)
+  }
+
   function finish(id: string, P: Protocol) {
     const t = tally(id)
     const at = new Date(t.appliedAt ?? Date.now()).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
     const n = P.steps.length
     const fixes = t.fixes
-    const line = `${P.overlay.applied_at} ${at}. ${n} of ${n} checks passed, ${fixes} correction${fixes === 1 ? '' : 's'}.`
+    const passed = `${n - t.overrides} of ${n} checks passed${t.overrides ? `, ${t.overrides} marked done by the crew` : ''}`
+    const line = `${P.overlay.applied_at} ${at}. ${passed}, ${fixes} correction${fixes === 1 ? '' : 's'}.`
     uplink(id, {
       title: 'Hand-off report',
       verdict: 'Complete',
       text: `${P.overlay.applied_at} ${at}, requesting a plan for next care.`,
-      meta: `${n} of ${n} checks passed · ${fixes} correction${fixes === 1 ? '' : 's'}`,
+      meta: `${passed} · ${fixes} correction${fixes === 1 ? '' : 's'}`,
       tone: 'pass',
     })
     patch(id, () => ({ phase: 'done', summary: line }))
@@ -505,13 +539,25 @@ export default function App() {
               onStopSpeaking={stopSpeech}
               right={feedOpen ? 'right-[444px]' : 'right-6'}
             >
+              {(verdict.kind === 'fix' || verdict.kind === 'unsure') && !busy && (
+                <BigButton onClick={onOverride} className="px-6 text-lg" title="The AI couldn't confirm it. Earth is told you marked it done.">
+                  I did it, next step <ArrowRight size={22} />
+                </BigButton>
+              )}
               <BigButton variant="primary" onClick={onCheck} disabled={busy} className="px-10 text-2xl">
-                {busy ? <Loading02 size={26} className="animate-spin" /> : <Camera01 size={26} />} {busy ? 'Checking…' : 'Check my work'}
+                {busy ? <Loading02 size={26} className="animate-spin" /> : <Camera01 size={26} />} {busy ? 'Checking…' : verdict.kind === 'fix' || verdict.kind === 'unsure' ? 'Check again' : 'Check my work'}
               </BigButton>
             </StepCard>
           )}
 
-          {(phase === 'help' || phase === 'stopped') && <ActionCard label="Stop" text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'} />}
+          {phase === 'stopped' && <ActionCard label="Stop" text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'} />}
+          {phase === 'help' && (
+            <ActionCard label="Stop" text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'}>
+              <BigButton onClick={onOverride} disabled={busy} className="px-6 text-lg" title="Only if you're sure. Earth is told you marked it done.">
+                I'm sure it's done, continue <ArrowRight size={22} />
+              </BigButton>
+            </ActionCard>
+          )}
 
           {phase === 'done' && (
             <Handoff
