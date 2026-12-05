@@ -116,7 +116,7 @@
       "say": "Pull the band snug around the arm.",
       "question": "Is there any white paper, paper towel or cloth on the arm, including a white cuff-like band near the elbow or wrist?",
       "fix": "Wrap the band all the way around the arm.",
-      "pass": "Good. Tight and secured.",
+      "pass": "Looks snug.",
       "phase": "treat",
       "visual": {
         "caption": "Pull the strap tight until the sleeve pinches in, fasten the end, then note the time."

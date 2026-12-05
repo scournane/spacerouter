@@ -429,8 +429,6 @@ export function FramingGuide({ show, right }: { show?: string; right: string }) 
   )
 }
 
-const hhmmss = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
-
 export function Handoff({
   summary,
   uplinks,
@@ -446,61 +444,51 @@ export function Handoff({
   timerLabel: string
   onNew?: () => void
 }) {
-  const now = Date.now()
+  // One card per step: its last check (the one that let the crew move on).
+  const byStep = new Map<string, RunCheck>()
+  for (const c of checks) byStep.set(c.stepTitle, c)
+  const steps = [...byStep.values()]
+  const last = uplinks.at(-1)
+  const left = last ? last.at + EARTH_ONE_WAY_MS - Date.now() : 0
   return (
-    <div className="absolute inset-0 grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-8 overflow-y-auto bg-background p-8">
-      <div>
-        <div className="flex items-center gap-4">
-          <CheckVerified01 size={52} className="text-pass" />
-          <div className="text-[64px] leading-none font-bold tracking-tight text-pass">Complete</div>
+    <div className="absolute inset-0 flex items-center justify-center overflow-hidden bg-background p-8">
+      <div className="w-full max-w-[880px]">
+        <div className="flex items-center gap-3">
+          <CheckVerified01 size={40} className="text-pass" />
+          <div className="text-5xl leading-none font-bold tracking-tight">Complete</div>
         </div>
-        <div className="mt-3 text-xl">{summary}</div>
-        {appliedAt !== null && <TourniquetClock since={appliedAt} label={timerLabel} className="mt-4" />}
-        {onNew && (
-          <BigButton variant="primary" onClick={onNew} className="mt-6 px-8 text-lg">
-            <Plus size={22} /> Treat another injury
-          </BigButton>
-        )}
+        <div className="mt-3 text-xl text-muted-foreground">{summary}</div>
 
-        <div className="label mt-8 text-muted-foreground">Sent to Earth</div>
-        <ol className="mt-3 ml-2.5 border-l border-border">
-          {uplinks.map(p => {
-            const left = p.at + EARTH_ONE_WAY_MS - now
-            return (
-              <li key={p.id} className="relative pb-4 pl-6">
-                <span className="absolute top-2 -left-[4.5px] size-2 rounded-full bg-muted-foreground" />
-                <div className="text-lg">{p.title ?? p.text}{p.verdict ? ` · ${p.verdict}` : ''}</div>
-                <div className="text-sm text-muted-foreground tabular-nums">
-                  Mars {hhmmss(p.at)} · {left > 0 ? `reaches Earth in ${Math.ceil(left / 60_000)} min` : 'received on Earth'}
-                </div>
-              </li>
-            )
-          })}
-        </ol>
-      </div>
-
-      {/* Starts below the Chat button in the top right corner. */}
-      <div className="pt-14">
-        <div className="label text-muted-foreground">Training record</div>
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          {checks.map((c, i) => (
-            <div key={i} className="overflow-hidden rounded-(--radius) border border-border">
+        <div className="mt-8 grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
+          {steps.map(c => (
+            <div key={c.stepTitle} className="overflow-hidden rounded-(--radius) bg-card">
               {c.image && <img src={c.image} alt="" className="aspect-video w-full -scale-x-100 object-cover" />}
-              <div className="flex items-start gap-2 p-3">
+              <div className="flex items-center gap-2 px-4 py-3">
                 {c.answer === 'yes' ? (
-                  <CheckCircle size={20} className="mt-0.5 shrink-0 text-pass" />
+                  <CheckCircle size={18} className="shrink-0 text-pass" />
                 ) : c.answer === 'no' ? (
-                  <XCircle size={20} className="mt-0.5 shrink-0 text-fix" />
+                  <XCircle size={18} className="shrink-0 text-fix" />
                 ) : (
-                  <HelpCircle size={20} className="mt-0.5 shrink-0 text-unsure" />
+                  <HelpCircle size={18} className="shrink-0 text-unsure" />
                 )}
-                <div>
-                  <div className="font-semibold">{c.stepTitle}</div>
-                  <div className="text-muted-foreground">{c.reason}</div>
-                </div>
+                <span className="truncate font-medium">{c.stepTitle}</span>
               </div>
             </div>
           ))}
+        </div>
+
+        <div className="mt-8 flex flex-wrap items-center gap-4">
+          {onNew && (
+            <BigButton variant="primary" onClick={onNew} className="px-8 text-lg">
+              <Plus size={22} /> Treat another injury
+            </BigButton>
+          )}
+          {appliedAt !== null && <TourniquetClock since={appliedAt} label={timerLabel} />}
+          {last && (
+            <span className="text-muted-foreground tabular-nums">
+              {left > 0 ? `Record reaches Earth in ${Math.ceil(left / 60_000)} min` : 'Record received on Earth'}
+            </span>
+          )}
         </div>
       </div>
     </div>
