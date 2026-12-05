@@ -581,7 +581,7 @@ export default function Arm3D({
 
   return (
     <div className="mt-2">
-      <div ref={host} className="relative aspect-video w-full cursor-grab touch-none overflow-hidden rounded-(--radius) border border-border bg-black active:cursor-grabbing">
+      <div ref={host} className="relative aspect-video w-full cursor-grab touch-none overflow-hidden rounded-(--radius) border border-border bg-background active:cursor-grabbing">
         {/* Which arm, in the corner away from the shoulder. */}
         <span className={cn('label pointer-events-none absolute top-2 text-muted-foreground', side === 'right' ? 'left-2.5' : 'right-2.5')}>
           {side === 'right' ? labels.right_arm : labels.left_arm}
@@ -593,7 +593,7 @@ export default function Arm3D({
               refs.current[key] = el
             }}
             className={cn(
-              'label pointer-events-none absolute top-0 left-0 flex items-center gap-1.5 bg-black/70 px-1 leading-tight whitespace-nowrap opacity-0',
+              'label pointer-events-none absolute top-0 left-0 flex items-center gap-1.5 bg-background/80 px-1 leading-tight whitespace-nowrap opacity-0',
               key === 'target' && 'max-w-44 text-center whitespace-normal',
             )}
           >
