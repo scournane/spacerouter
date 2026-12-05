@@ -73,12 +73,12 @@ Then open a pull request on GitHub and merge it once the app still runs. Feature
 
 ## Status
 
+Several injuries can run at once: a sidebar lists each one (where, who, which step, last message), **+** starts a new one at intake, and each keeps its own steps, checks and chat. Reset only restarts the one on screen.
+
 The app runs as one flow: a start page with a systems check (camera, network, cloud AI,
 on-device AI, Earth link), a short intake survey, then the camera page for Assess and Treat,
-and a hand-off record at the end. On the camera page a step rail on the left shows done steps as
-one line each, the current step in one box with its instruction and the Check button, and upcoming
-steps dimmed. Scrolling the rail or pressing Up/Down opens another step to read for a few seconds.
-The camera keeps the frame's 16:9 shape so the crew sees the whole frame the AI sees. A chat button on the camera page slides out the link to Earth:
+and a hand-off record at the end. On the camera page a card at the bottom shows the current
+instruction and the Check button. A chat button on the camera page slides out the link to Earth:
 what the AI said, what the crew did, and every photo and finding sent to Earth, with a ring
 where the AI looked and a 20 minute travel time. Each coach instruction has a **View details**
 button that opens a looping 3D arm showing how to do that step (three.js, bundled, works
@@ -86,7 +86,7 @@ offline). In the chat box, the mic dictates a question (Whisper, on the laptop),
 (the round button while the box is empty) listens hands-free, sends when you pause, and the coach
 answers out loud (see OFFLINE.md). After a check, the same ring is drawn on the live
 camera in the verdict color while the verdict is up. When the tighten step passes, a "Tourniquet
-on" timer starts at the top left and the time it went on goes into the hand-off record. The
+on" timer starts at the top left (one per injury) and the time it went on goes into the hand-off record. The
 camera page also tracks the red wound and the glove by color and marks them with white brackets
 (the glove color in `setup.colors` is still a placeholder; set `hand` to null to turn it off). On Assess, the check's ring snaps to
 the red wound when the AI's point is close. `npm test` runs the tracker and mapping tests, and

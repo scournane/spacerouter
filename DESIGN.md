@@ -10,7 +10,7 @@ in `web/src/index.css`; use them instead of raw colors.
 | --- | --- | --- |
 | `--background` | `#0b0b0c` | Page |
 | `--foreground` | `#f5f5f7` | Text, icons, crew chat bubbles, main buttons |
-| `--card` | `#161618` | Cards: Earth uplinks, the current step |
+| `--card` | `#161618` | Earth uplink cards, the injuries list |
 | `--muted` | `#1f1f22` | Coach chat bubbles, the chat box |
 | `--accent`, `--border` | `#2a2a2d` | Hover fills, small buttons, outlines |
 | `--muted-foreground` | `#98989f` | Secondary text and metadata |
@@ -31,8 +31,8 @@ their meaning everywhere:
   buttons and tags are pills.
 - System font (`-apple-system`, SF Pro, Segoe UI). No web fonts, so it works offline in Mars mode.
 - Labels, tags and buttons are sentence case.
-- The camera page is read from about 3 m away, so its text stays large (step title 28px, step
-  line 23px). The Earth chat uses 15px body text and 12 to 14px metadata.
+- The camera page is read from about 3 m away, so its text stays large (the instruction card is
+  30px). The Earth chat and injuries list use 15px body text and 12 to 14px metadata.
 
 ## Earth chat
 
