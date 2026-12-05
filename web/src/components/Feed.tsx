@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle, HelpCircle, MessageChatSquare, Send01, XClose, XCircle } from '@untitledui/icons'
+import { CheckCircle, HelpCircle, MessageChatSquare, Microphone01, Send01, StopCircle, XClose, XCircle } from '@untitledui/icons'
+import { dictationSupported, startRecording, type Recording } from '@/lib/dictation'
 import { EARTH_ONE_WAY_MS } from '@/lib/earth'
+import { stopSpeech } from '@/lib/speech'
 import { cn } from '@/lib/utils'
 import type { FeedItem } from '@/types'
 
@@ -93,19 +95,53 @@ export function ChatButton({ count, onClick }: { count: number; onClick: () => v
 // disables while an answer is on its way.
 function Composer({ onSend, sending }: { onSend: (text: string) => void; sending: boolean }) {
   const [text, setText] = useState('')
+  const [mic, setMic] = useState<'idle' | 'recording' | 'transcribing'>('idle')
+  const rec = useRef<Recording | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+
+  useEffect(() => () => rec.current?.cancel(), [])
+
   function submit(e: React.FormEvent) {
     e.preventDefault()
     const q = text.trim()
-    if (!q || sending) return
+    if (!q || sending || mic !== 'idle') return
     onSend(q)
     setText('')
   }
+
+  // Tap to talk, tap again to stop. The words land in the box to check or edit, like dictation.
+  async function toggleMic() {
+    if (mic === 'transcribing') return
+    if (mic === 'recording') {
+      const r = rec.current
+      rec.current = null
+      setMic('transcribing')
+      const words = r ? await r.stop() : null
+      setMic('idle')
+      if (words) setText(t => (t.trim() ? `${t.trim()} ${words}` : words).slice(0, 300))
+      input.current?.focus()
+      return
+    }
+    try {
+      stopSpeech() // so the mic doesn't hear the coach
+      rec.current = await startRecording()
+      setMic('recording')
+    } catch {
+      setMic('idle') // mic blocked or missing: typing still works
+    }
+  }
+
+  const placeholder = mic === 'recording' ? 'Listening… tap the mic to stop' : mic === 'transcribing' ? 'Writing it down…' : 'Ask the coach…'
+  const button =
+    'flex size-11 shrink-0 items-center justify-center rounded-(--radius) border border-foreground transition-[scale,background-color] duration-150 ease-(--ease-out-strong) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground focus-visible:outline-solid active:scale-[0.95] disabled:border-faint disabled:text-faint motion-reduce:transition-none'
+
   return (
     <form onSubmit={submit} className="flex gap-2 border-t p-3">
       <label htmlFor="ask-coach" className="sr-only">
         Ask the coach
       </label>
       <input
+        ref={input}
         id="ask-coach"
         name="question"
         type="text"
@@ -114,14 +150,26 @@ function Composer({ onSend, sending }: { onSend: (text: string) => void; sending
         maxLength={300}
         value={text}
         onChange={e => setText(e.target.value)}
-        placeholder="Ask the coach…"
+        placeholder={placeholder}
         className="h-11 min-w-0 flex-1 rounded-(--radius) border border-input bg-transparent px-3 text-base text-foreground transition-[border-color] duration-150 placeholder:text-muted-foreground hover:border-muted-foreground focus-visible:border-foreground focus-visible:outline-none"
       />
+      {dictationSupported() && (
+        <button
+          type="button"
+          onClick={toggleMic}
+          disabled={mic === 'transcribing'}
+          aria-pressed={mic === 'recording'}
+          aria-label={mic === 'recording' ? 'Stop and transcribe' : 'Talk instead of typing'}
+          className={cn(button, mic === 'recording' ? 'animate-pulse bg-foreground text-background' : 'hover:bg-foreground/10')}
+        >
+          {mic === 'recording' ? <StopCircle size={20} /> : <Microphone01 size={20} />}
+        </button>
+      )}
       <button
         type="submit"
-        disabled={sending}
+        disabled={sending || mic !== 'idle'}
         aria-label={sending ? 'Waiting for the answer' : 'Send'}
-        className="flex size-11 shrink-0 items-center justify-center rounded-(--radius) border border-foreground transition-[scale,background-color] duration-150 ease-(--ease-out-strong) hover:bg-foreground/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground focus-visible:outline-solid active:scale-[0.95] disabled:border-faint disabled:text-faint motion-reduce:transition-none"
+        className={cn(button, 'hover:bg-foreground/10')}
       >
         <Send01 size={20} />
       </button>

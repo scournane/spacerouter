@@ -72,6 +72,10 @@ Until it's ready, or if a new line takes more than 2.5 seconds to render, the ol
 reads it, so nothing ever waits on the voice. The console logs `[voice] Kokoro ready on webgpu`
 when it's loaded.
 
+To talk instead of typing, tap the mic in the chat box, speak, and tap it again. Whisper
+(base.en, about 77 MB, also cached after the first load) writes the words into the box on the
+laptop, so you can check them before pressing Enter. It works in Mars mode too.
+
 ## Accuracy for the proof slide
 
 The team's eval script works for the laptop model too:
