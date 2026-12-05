@@ -1,0 +1,61 @@
+# Offline (Mars) mode
+
+Owner: Person 2. Branch: `offline-router` (main stays cloud-only until the team agrees to merge).
+
+When the cloud can't be reached, every **Check my work** goes to a vision model running on the
+laptop through [Ollama](https://ollama.com). It gets the same prompt and the same yes/no question
+from the protocol, and returns the same `/api/check` shape, so nothing else in the app changes.
+Voice already runs in the browser, and there's no microphone, so the photo check is the only
+part that needed an offline path.
+
+## How it decides
+
+| Situation | Who answers |
+| --- | --- |
+| Cloud reachable (a real `200` from the provider's `/models` with your key) | Cloud model |
+| Cloud call fails mid-check | Retries on the laptop (`fell_back: true` in the response) |
+| Wi-Fi off, cloud unreachable, or a bad key | Laptop model, within about 2 seconds |
+| Mars switch on (press **M** or click the model badge) | Laptop model |
+| No `API_KEY` in `.env` at all | Laptop model |
+
+The badge at the top right shows **🔴 Mars mode · on-device model: …** whenever the laptop is
+answering, and the timer line reads "AI coach answered on this laptop in X s".
+
+## Setup (download at home, not on venue Wi-Fi)
+
+1. Install Ollama from https://ollama.com/download and open it once.
+2. Pull the vision model (about 3 GB):
+
+       ollama pull qwen3-vl:4b-instruct
+
+3. Nothing to add to `.env` for the default model. To try another, set `LOCAL_MODEL`
+   (for example `gemma3:4b` if Qwen is slow on your laptop).
+4. `npm start`, then open http://localhost:3000
+
+The first local check loads the model into memory and can take 10 to 30 seconds. Do one check in
+Mars mode before the demo so it's warm.
+
+## Hour 6 test
+
+1. `npm start`, then open http://localhost:3000. The badge should say `cloud model: …`.
+2. Turn the Wi-Fi off. Within a few seconds the badge flips to Mars mode.
+3. Press **Check my work** with the prop in view. You should get PASS, FIX or CAN'T TELL with
+   "on this laptop" under the Earth countdown.
+4. Turn the Wi-Fi back on. The badge goes back to the cloud model.
+
+## Accuracy for the proof slide
+
+The team's eval script works for the laptop model too:
+
+    FORCE_MODE=local npm run eval -- --n 3
+
+Compare it with the cloud run (`npm run eval -- --n 3`). Laptop models are slower and usually a bit
+less accurate, so the pitch number should be whichever mode you demo in.
+
+## If something's off
+
+- Badge says "Can't reach the on-device model": Ollama isn't running. Open the Ollama app.
+- Badge says "On-device model not downloaded": run the `ollama pull` line above.
+- `/api/health` shows `ping_status: 401`: the cloud API key is wrong, so it's quietly using the
+  laptop. `403` usually means venue Wi-Fi is blocking the provider (try a phone hotspot).
+- `OFFLINE=0 npm start` turns all of this off, so the app behaves exactly like main.

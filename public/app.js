@@ -71,7 +71,7 @@ async function onCheck() {
   }
   if (myRun !== run) return; // Reset was pressed while checking
   run.busy = false;
-  ui.showLatency(r.ms);
+  ui.showLatency(r.ms, r.mode);
 
   if (r.answer === 'yes') {
     ui.showVerdict('pass', 'PASS', r.reason || st.pass);
@@ -122,9 +122,27 @@ function onReset() {
   render();
 }
 
+// Offline (Mars) mode: keep the badge live, since the server can switch to the laptop model
+// whenever the cloud drops. M (or a click on the badge) flips the Mars switch by hand.
+let health = {};
+async function refreshHealth() {
+  try {
+    health = await (await fetch('/api/health')).json();
+    ui.setModelBadge(health, protocol.review_status);
+  } catch { /* server restarting: keep the last badge */ }
+}
+
+async function toggleMars() {
+  await fetch('/api/mars', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: !health.mars_switch }) }).catch(() => {});
+  refreshHealth();
+}
+
 async function init() {
   protocol = await (await fetch('/api/protocol')).json();
-  ui.setModelBadge(await (await fetch('/api/health')).json(), protocol.review_status);
+  await refreshHealth();
+  setInterval(refreshHealth, 2000);
+  document.getElementById('model').onclick = toggleMars;
+  document.addEventListener('keydown', e => { if (e.key === 'm' || e.key === 'M') toggleMars(); });
   document.getElementById('earth-btn').onclick = onCallEarth;
   document.getElementById('check').onclick = onCheck;
   document.getElementById('reset').onclick = onReset;
