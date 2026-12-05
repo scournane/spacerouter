@@ -200,9 +200,10 @@ export function IntakePage({
 }
 
 // The one card at the bottom of the camera: what to do now, and the action for it.
-export function ActionCard({ label, text, children }: { label: string; text: string; children?: React.ReactNode }) {
+// chatOpen keeps the card clear of the 420px Earth chat so the Check button stays visible.
+export function ActionCard({ label, text, chatOpen, children }: { label: string; text: string; chatOpen?: boolean; children?: React.ReactNode }) {
   return (
-    <div className="absolute inset-x-6 bottom-6 flex items-center gap-6 rounded-(--radius) border border-border bg-black/85 px-7 py-5">
+    <div className={cn('absolute bottom-6 left-6 flex', chatOpen ? 'right-[444px]' : 'right-6', 'items-center gap-6 rounded-(--radius) border border-border bg-black/85 px-7 py-5')}>
       <div className="min-w-0 flex-1">
         <div className="label text-muted-foreground">{label}</div>
         <div key={text} className="animate-in fade-in mt-1 text-3xl leading-tight font-medium duration-300">
@@ -237,12 +238,12 @@ const VERDICT_STYLE = {
   done: { box: 'bg-pass text-white', icon: CheckVerified01 },
 } as const
 
-export function VerdictBanner({ verdict }: { verdict: Verdict }) {
+export function VerdictBanner({ verdict, chatOpen }: { verdict: Verdict; chatOpen?: boolean }) {
   if (verdict.kind === 'idle' || verdict.kind === 'done') return null
   const { box, icon: Icon } = VERDICT_STYLE[verdict.kind]
   const checking = verdict.kind === 'checking'
   return (
-    <div className={cn('animate-in fade-in slide-in-from-top-2 absolute inset-x-6 top-6 flex items-center gap-5 rounded-(--radius) px-7 py-5 duration-300', box)}>
+    <div className={cn('animate-in fade-in slide-in-from-top-2 absolute top-6 left-6 flex', chatOpen ? 'right-[444px]' : 'right-6', 'items-center gap-5 rounded-(--radius) px-7 py-5 duration-300', box)}>
       {Icon && <Icon size={checking ? 36 : 56} className={cn('shrink-0', checking && 'animate-spin')} />}
       <div>
         <div className={cn('font-bold tracking-[0.02em] uppercase', checking ? 'text-3xl' : 'text-[64px] leading-none')}>
