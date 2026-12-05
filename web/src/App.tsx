@@ -303,20 +303,20 @@ export default function App() {
       />
 
       <div className="flex min-h-0">
-        <main className="relative min-h-0 flex-1 overflow-clip bg-black">
+        <main className="relative min-h-0 flex-1 overflow-hidden bg-black">
           <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
 
-          <VerdictBanner verdict={verdict} chatOpen={feedOpen} />
+          <VerdictBanner verdict={verdict} />
 
           {phase === 'running' && (
-            <ActionCard label={stepLabel} text={caption} chatOpen={feedOpen}>
+            <ActionCard label={stepLabel} text={caption}>
               <BigButton onClick={onCheck} disabled={busy} className="px-10 text-2xl">
                 <Camera01 size={26} /> {busy ? 'Checking…' : 'Check'}
               </BigButton>
             </ActionCard>
           )}
 
-          {(phase === 'help' || phase === 'stopped') && <ActionCard label="Stop" text={caption} chatOpen={feedOpen} />}
+          {(phase === 'help' || phase === 'stopped') && <ActionCard label="Stop" text={caption} />}
 
           {phase === 'done' && <Handoff summary={summary} uplinks={feed.filter(i => i.kind === 'earth')} checks={checks} />}
 
