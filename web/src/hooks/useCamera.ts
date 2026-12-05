@@ -33,17 +33,39 @@ export function useCamera() {
     }
   }, [])
 
-  // A downscaled JPEG still, or null if the camera isn't running.
+  // A picture dropped or pasted onto the camera view stands in for the live video until cleared.
+  const pictureRef = useRef<HTMLImageElement | null>(null)
+  const [picture, setPictureUrl] = useState<string | null>(null)
+  function setPicture(file: File | null) {
+    if (picture) URL.revokeObjectURL(picture)
+    if (!file) {
+      pictureRef.current = null
+      return setPictureUrl(null)
+    }
+    const url = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => {
+      pictureRef.current = img
+      setPictureUrl(url)
+    }
+    img.src = url
+  }
+
+  // A downscaled JPEG still (of the picture if one is shown), or null if the camera isn't running.
   function grabFrame(maxWidth = 1024): string | null {
+    const img = pictureRef.current
     const video = videoRef.current
-    if (!video?.videoWidth) return null
-    const scale = Math.min(1, maxWidth / video.videoWidth)
+    const src: CanvasImageSource | null = img ?? (video?.videoWidth ? video : null)
+    if (!src) return null
+    const w = img ? img.naturalWidth : video!.videoWidth
+    const h = img ? img.naturalHeight : video!.videoHeight
+    const scale = Math.min(1, maxWidth / w)
     const canvas = document.createElement('canvas')
-    canvas.width = Math.round(video.videoWidth * scale)
-    canvas.height = Math.round(video.videoHeight * scale)
-    canvas.getContext('2d')!.drawImage(video, 0, 0, canvas.width, canvas.height)
+    canvas.width = Math.round(w * scale)
+    canvas.height = Math.round(h * scale)
+    canvas.getContext('2d')!.drawImage(src, 0, 0, canvas.width, canvas.height)
     return canvas.toDataURL('image/jpeg', 0.85)
   }
 
-  return { videoRef, error, ready, grabFrame }
+  return { videoRef, error, ready, grabFrame, picture, setPicture }
 }

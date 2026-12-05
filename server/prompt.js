@@ -12,6 +12,7 @@ export function buildSystemPrompt(protocol) {
     'The trainee is supposed to practise on a PROP ARM: ' + protocol.setup.prop,
     'Wound: ' + protocol.setup.wound + ' Tourniquet: ' + protocol.setup.tourniquet,
     'The prop may NOT be in the frame. Never assume it is there because it is described here.',
+    'A photo or picture of the scene (printed, or on a phone or screen held up to the camera) counts exactly like the real scene: judge what the picture shows.',
     '',
     'You get one still camera frame and one yes/no question. Answer ONLY that question.',
     'Do not give medical advice or instructions.',
@@ -166,6 +167,7 @@ export function buildCustomSystemPrompt(protocol) {
   return [
     'You are the visual checker in a hands-on first aid TRAINING simulation (not clinical care).',
     `The trainee is practising care for: ${protocol.setup.wound}. They may use a prop, a volunteer or their own body.`,
+    'A photo or picture of the scene (printed, or on a phone or screen held up to the camera) counts exactly like the real scene: judge what the picture shows.',
     '',
     'You get one still camera frame and one yes/no question about it. Answer ONLY that question.',
     'Do not give medical advice or instructions.',

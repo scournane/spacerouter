@@ -119,6 +119,16 @@ export default function App() {
 
   const camera = useCamera()
 
+  // Paste a picture (copied image or screenshot) to check it instead of the live camera.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const file = [...(e.clipboardData?.files ?? [])].find(f => f.type.startsWith('image/'))
+      if (file) camera.setPicture(file)
+    }
+    document.addEventListener('paste', onPaste)
+    return () => document.removeEventListener('paste', onPaste)
+  })
+
   useEffect(() => {
     getProtocol().then(setProtocol)
   }, [])
@@ -406,7 +416,7 @@ export default function App() {
     patch(id, () => ({ busy: true, verdict: { kind: 'checking' } }))
     const image = camera.grabFrame()
     // The red tape in the same frame, to correct the AI's ring on the Assess step.
-    const sample = camera.videoRef.current && sampleVideo(camera.videoRef.current, document.createElement('canvas'))
+    const sample = !camera.picture && camera.videoRef.current && sampleVideo(camera.videoRef.current, document.createElement('canvas'))
     // (A custom injury has no red tape to find.)
     const wounds = sample && !P.custom ? findBlobs(sample.data, sample.w, sample.h, P.setup.colors.wound) : []
     const routeId = crypto.randomUUID()
@@ -587,11 +597,31 @@ export default function App() {
         {(cases.length > 1 || phase !== 'start') && (
           <CaseList cases={cases} activeId={activeId} protocol={protocol} onSelect={selectCase} onNew={onNewCase} />
         )}
-        <main className="relative min-h-0 min-w-0 flex-1 overflow-clip bg-background">
+        <main
+          className="relative min-h-0 min-w-0 flex-1 overflow-clip bg-background"
+          onDragOver={e => e.preventDefault()}
+          onDrop={e => {
+            e.preventDefault()
+            const file = [...e.dataTransfer.files].find(f => f.type.startsWith('image/'))
+            if (file) camera.setPicture(file)
+          }}
+        >
           <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
+          {camera.picture && (
+            <>
+              <img src={camera.picture} alt="" className="absolute inset-0 h-full w-full bg-background object-contain" />
+              <button
+                type="button"
+                onClick={() => camera.setPicture(null)}
+                className="absolute top-6 left-6 z-10 rounded-full bg-card px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground"
+              >
+                Back to camera
+              </button>
+            </>
+          )}
 
           {/* Keyed by injury, so brackets, ring and timer start fresh on each one. */}
-          {protocol && (
+          {protocol && !camera.picture && (
             <Overlay
               key={current.id}
               video={camera.videoRef}
