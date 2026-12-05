@@ -12,13 +12,13 @@ import {
   Loading02,
   RefreshCcw01,
   Send01,
-  Signal01,
   StopCircle,
   VolumeMax,
   Wifi,
   XCircle,
 } from '@untitledui/icons'
 import { TourniquetClock } from '@/components/Overlay'
+import { RouteIsland } from '@/components/RouteIsland'
 import { cn } from '@/lib/utils'
 import { EARTH_ONE_WAY_MS } from '@/lib/earth'
 import type { FeedItem, Health, RunCheck, Step, Verdict } from '@/types'
@@ -36,7 +36,6 @@ export function TopBar({
   onToggleMars: () => void
   onReset: () => void
 }) {
-  const local = health?.mode === 'local'
   // Reset wipes the case on screen, so it takes a second tap (no dialog to dismiss mid-task).
   const [confirming, setConfirming] = useState(false)
   useEffect(() => {
@@ -78,16 +77,7 @@ export function TopBar({
 
       <span className="mr-auto" />
 
-      <button
-        type="button"
-        onClick={onToggleMars}
-        title={local ? 'Checks run on this laptop. Press M to switch.' : 'Checks run in the cloud. Press M to simulate losing the link.'}
-        className="flex items-center gap-2 rounded-full border border-border px-3.5 py-1.5 text-sm font-medium transition-colors hover:bg-accent"
-      >
-        <span className={cn('size-2 rounded-full', local ? 'bg-unsure' : 'bg-pass')} />
-        {local ? <CpuChip01 size={16} /> : <Signal01 size={16} />}
-        {local ? 'Mars mode · on this laptop' : 'Cloud AI'}
-      </button>
+      <RouteIsland health={health} onToggleMars={onToggleMars} />
       <button
         type="button"
         onClick={() => {

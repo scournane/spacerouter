@@ -52,6 +52,7 @@ export type CheckResult = {
   ms: number | null
   model?: string
   mode?: 'cloud' | 'local'
+  fell_back?: boolean
   point?: [number, number] | null
   box?: [number, number, number, number] | null
 }
@@ -62,6 +63,7 @@ export type Health = {
   problem: string | null
   mode?: 'cloud' | 'local' | 'none'
   link_up?: boolean | null
+  ping_status?: number | null
   local_ready?: boolean | null
   mars_switch?: boolean
   local_model?: string
