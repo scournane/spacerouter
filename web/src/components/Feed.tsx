@@ -138,15 +138,18 @@ export function Feed({
   sending?: boolean
 }) {
   const [now, setNow] = useState(() => Date.now())
-  const end = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(t)
   }, [])
 
+  // Scroll only the message list, and only while the panel is open. (scrollIntoView also
+  // scrolled the camera area sideways to reach the hidden panel, cutting off the caption.)
   useEffect(() => {
-    end.current?.scrollIntoView({ behavior: 'smooth' })
+    const el = list.current
+    if (open && el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
   }, [items.length, open, sending])
 
   const lastEarth = [...items].reverse().find(i => i.kind === 'earth')?.id
@@ -167,7 +170,7 @@ export function Feed({
           <XClose size={20} />
         </button>
       </div>
-      <div className="flex-1 space-y-3 overflow-y-auto p-4">
+      <div ref={list} className="flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
         {items.map(item =>
           item.kind === 'earth' ? (
             <Uplink key={item.id} item={item} now={now} live={item.id === lastEarth} />
@@ -192,7 +195,6 @@ export function Feed({
             Thinking…
           </div>
         )}
-        <div ref={end} />
       </div>
       {onSend && <Composer onSend={onSend} sending={sending} />}
     </aside>

@@ -324,26 +324,26 @@ export default function App() {
       />
 
       <div className="flex min-h-0">
-        <main className="relative min-h-0 flex-1 overflow-hidden bg-black">
+        <main className="relative min-h-0 min-w-0 flex-1 overflow-clip bg-black">
           <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
 
-          <VerdictBanner verdict={verdict} />
+          <VerdictBanner verdict={verdict} right={feedOpen ? 'right-[444px]' : 'right-[104px]'} />
 
           {phase === 'running' && (
-            <ActionCard label={stepLabel} text={caption}>
+            <ActionCard label={stepLabel} text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'}>
               <BigButton onClick={onCheck} disabled={busy} className="px-10 text-2xl">
                 <Camera01 size={26} /> {busy ? 'Checking…' : 'Check'}
               </BigButton>
             </ActionCard>
           )}
 
-          {(phase === 'help' || phase === 'stopped') && <ActionCard label="Stop" text={caption} />}
+          {(phase === 'help' || phase === 'stopped') && <ActionCard label="Stop" text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'} />}
 
           {phase === 'done' && <Handoff summary={summary} uplinks={feed.filter(i => i.kind === 'earth')} checks={checks} />}
 
           {!['start', 'intake'].includes(phase) && (
             <>
-              <ChatButton count={feed.filter(i => i.kind === 'earth').length} onClick={() => setFeedOpen(o => !o)} />
+              {!feedOpen && <ChatButton count={feed.filter(i => i.kind === 'earth').length} onClick={() => setFeedOpen(true)} />}
               <Feed items={feed} open={feedOpen} onClose={() => setFeedOpen(false)} onSend={onAsk} sending={asking} />
             </>
           )}
