@@ -8,7 +8,7 @@ function Outline({ className, children }: { className?: string; children: React.
 
 function Tag({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
-    <span className={cn('label inline-flex items-center gap-1.5 rounded-(--radius) border px-2.5 py-1 text-xs', className)}>
+    <span className={cn('label inline-flex items-center gap-2 rounded-(--radius) border px-3 py-1.5', className)}>
       {children}
     </span>
   )
@@ -26,13 +26,13 @@ export function Header({
   const local = health?.mode === 'local'
   return (
     <header className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
-      <span className="text-lg font-semibold tracking-[0.12em] uppercase">Flight Surgeon</span>
+      <span className="text-xl font-bold tracking-[0.1em] uppercase">Flight Surgeon</span>
       <span className="mr-auto" />
       <Tag className="border-unsure text-unsure">Training</Tag>
       <Tag className="border-unsure text-unsure">Protocol {reviewStatus.toLowerCase()}</Tag>
       <button type="button" onClick={onToggleMars} title="Mars mode (M)">
         <Tag className={cn(health?.problem ? 'border-fix text-fix' : local ? 'border-fix text-fix' : 'text-muted-foreground')}>
-          {local ? <CpuChip01 size={14} /> : <Signal01 size={14} />}
+          {local ? <CpuChip01 size={16} /> : <Signal01 size={16} />}
           {health?.problem ?? (local ? `Mars mode · ${health?.local_model}` : `Cloud · ${health?.model || '…'}`)}
         </Tag>
       </button>
@@ -59,8 +59,8 @@ export function EarthPanel({ msLeft, lastMs, local }: { msLeft: number | null; l
         {lastMs !== null && (
           <>
             <span className="label text-muted-foreground">AI coach</span>
-            <span className="font-semibold text-pass tabular-nums">{(lastMs / 1000).toFixed(1)} s</span>
-            {local && <span className="text-muted-foreground">on this laptop</span>}
+            <span className="font-semibold tabular-nums">{(lastMs / 1000).toFixed(1)} s</span>
+            {local && <span className="label text-fix">On this laptop</span>}
           </>
         )}
       </div>
@@ -107,7 +107,7 @@ export function VerdictBanner({ verdict }: { verdict: Verdict }) {
     <div className={cn('absolute inset-x-6 bottom-6 flex items-center gap-5 rounded-(--radius) px-7 py-5', box)}>
       {Icon && <Icon size={56} className="shrink-0" />}
       <div>
-        <div className={cn('font-bold uppercase tracking-[0.04em]', verdict.kind === 'checking' ? 'text-3xl' : 'text-6xl leading-none')}>
+        <div className={cn('font-bold uppercase tracking-[0.02em]', verdict.kind === 'checking' ? 'text-3xl' : 'text-[64px] leading-none')}>
           {verdict.title}
         </div>
         {verdict.reason && <div className="mt-2 text-xl">{verdict.reason}</div>}
@@ -116,12 +116,24 @@ export function VerdictBanner({ verdict }: { verdict: Verdict }) {
   )
 }
 
+// DESIGN.md hero: the camera is the full-bleed image, and the text block floats in its left third.
 export function StartScreen() {
   return (
-    <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/70 text-center">
-      <div className="text-5xl font-bold tracking-[0.12em] uppercase">Flight Surgeon</div>
-      <div className="text-2xl text-muted-foreground">An AI coach that watches your hands</div>
-      <div className="label mt-6 text-muted-foreground">Press Call Earth to begin</div>
+    <div className="absolute inset-0 flex flex-col justify-center bg-black/70 px-14">
+      <div className="max-w-[560px]">
+        <div className="text-[64px] leading-none font-bold tracking-[0.02em] uppercase">Flight Surgeon</div>
+        <div className="mt-5 text-2xl leading-snug">An AI coach that watches your hands and catches mistakes as they happen.</div>
+        <div className="label mt-8 text-muted-foreground">Press Call Earth to begin</div>
+      </div>
+    </div>
+  )
+}
+
+// Mars mode readout over the camera, big enough to read from the back of the booth.
+export function MarsHud() {
+  return (
+    <div className="label absolute top-6 left-6 flex items-center gap-2.5 rounded-(--radius) border border-fix bg-black/70 px-4 py-2.5 text-lg text-fix">
+      <CpuChip01 size={22} /> Mars mode · On-device model
     </div>
   )
 }
@@ -132,7 +144,7 @@ export function RunRecord({ checks, summary }: { checks: RunCheck[]; summary: st
       <div className="flex items-center gap-4">
         <CheckVerified01 size={48} className="text-pass" />
         <div>
-          <div className="text-5xl font-bold tracking-[0.04em] text-pass uppercase">Complete</div>
+          <div className="text-[64px] leading-none font-bold tracking-[0.02em] text-pass uppercase">Complete</div>
           <div className="mt-1 text-xl">{summary}</div>
         </div>
       </div>

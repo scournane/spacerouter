@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Camera01, RefreshCcw01, Signal01 } from '@untitledui/icons'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { Caption, EarthPanel, Header, RunRecord, StartScreen, StepPanel, VerdictBanner } from '@/components/Panels'
+import { Caption, EarthPanel, Header, MarsHud, RunRecord, StartScreen, StepPanel, VerdictBanner } from '@/components/Panels'
 import { useCamera } from '@/hooks/useCamera'
 import { useEarth } from '@/hooks/useEarth'
 import { getHealth, getProtocol, postCheck, setMars } from '@/lib/api'
@@ -168,6 +168,7 @@ export default function App() {
           {phase === 'idle' && verdict.kind === 'idle' && <StartScreen />}
           <VerdictBanner verdict={verdict} />
           {phase === 'done' && <RunRecord checks={checks} summary={summary} />}
+          {health?.mode === 'local' && phase !== 'done' && <MarsHud />}
         </section>
         <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto">
           <EarthPanel msLeft={earth.msLeft} lastMs={lastMs} local={lastLocal} />
@@ -203,8 +204,8 @@ function OutlineButton({
     <Button
       variant="outline"
       className={cn(
-        'h-16 gap-3 rounded-(--radius) border-foreground bg-transparent px-7 text-lg tracking-[0.1em] uppercase hover:bg-foreground/10 disabled:border-faint disabled:opacity-100 disabled:text-faint',
-        primary && 'flex-1 border-2 text-2xl font-semibold',
+        'h-16 gap-3 rounded-(--radius) border-foreground bg-transparent px-7 text-lg font-bold tracking-[0.1em] uppercase hover:bg-foreground/10 disabled:border-faint disabled:opacity-100 disabled:text-faint',
+        primary && 'flex-1 border-2 text-2xl',
         className,
       )}
       {...props}
