@@ -399,11 +399,18 @@ export default function App() {
     patch(id, c => ({ intakeIndex: c.intakeIndex - 1, answers: c.answers.slice(0, -1) }))
   }
 
-  // Check starts a short "hold still" count so the hands are back in place before the photo.
+  // Check takes the photo right away and sends it, then counts "hold still" 3, 2, 1 while the model
+  // thinks, so the countdown hides most of the wait. The result shows when both are done.
+  const early = useRef<{ id: string; image: string | null; sample: ReturnType<typeof sampleVideo> | null | false; result: Promise<Awaited<ReturnType<typeof postCheck>>> | null } | null>(null)
   function onCheck() {
     unlockSpeech()
     if (!proto || tally(current.id).busy || phase !== 'running' || countdown) return
     stopSpeech()
+    const step = proto.steps[index]
+    const image = camera.grabFrame()
+    const sample = !camera.picture && camera.videoRef.current && sampleVideo(camera.videoRef.current, document.createElement('canvas'))
+    const result = image ? postCheck(step.id, image, current.id, proto.custom ? proto.id : undefined) : null
+    early.current = { id: current.id, image, sample, result }
     setCountdown({ id: current.id, n: 3 })
   }
 
@@ -416,15 +423,18 @@ export default function App() {
 
     t.busy = true
     patch(id, () => ({ busy: true, verdict: { kind: 'checking' } }))
-    const image = camera.grabFrame()
+    // Use the photo taken (and already sent) when Check was pressed, if there is one.
+    const pre = early.current && early.current.id === id ? early.current : null
+    early.current = null
+    const image = pre ? pre.image : camera.grabFrame()
     // The red tape in the same frame, to correct the AI's ring on the Assess step.
-    const sample = !camera.picture && camera.videoRef.current && sampleVideo(camera.videoRef.current, document.createElement('canvas'))
+    const sample = pre ? pre.sample : !camera.picture && camera.videoRef.current && sampleVideo(camera.videoRef.current, document.createElement('canvas'))
     // (A custom injury has no red tape to find.)
     const wounds = sample && !P.custom ? findBlobs(sample.data, sample.w, sample.h, P.setup.colors.wound) : []
     const routeId = crypto.randomUUID()
     if (image) routeSent(routeId)
     const r = image
-      ? await postCheck(step.id, image, id, P.custom ? P.id : undefined)
+      ? await (pre?.result ?? postCheck(step.id, image, id, P.custom ? P.id : undefined))
       : { answer: 'cant_tell' as const, reason: 'Camera is not running. Allow the camera and reload.', ms: null, seen: '' }
     if (image) routeReceived(routeId, r)
     if (!live.current.has(id)) return
