@@ -162,7 +162,7 @@ export default function App() {
     <div className="grid h-full grid-rows-[auto_1fr_auto_auto]">
       <Header health={health} reviewStatus={protocol?.review_status ?? ''} onToggleMars={toggleMars} />
 
-      <main className="grid min-h-0 grid-cols-[1fr_420px] gap-4 px-6 pt-4">
+      <main className="grid min-h-0 grid-cols-[1fr_420px] gap-[18px] px-6 pt-[18px]">
         <section className="relative min-h-0 overflow-hidden bg-black">
           <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
           {phase === 'idle' && verdict.kind === 'idle' && <StartScreen />}
@@ -170,27 +170,27 @@ export default function App() {
           {phase === 'done' && <RunRecord checks={checks} summary={summary} />}
           {health?.mode === 'local' && phase !== 'done' && <MarsHud />}
         </section>
-        <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto">
+        <aside className="flex min-h-0 flex-col gap-[18px] overflow-y-auto overscroll-contain">
           <EarthPanel msLeft={earth.msLeft} lastMs={lastMs} local={lastLocal} />
           {protocol && <StepPanel steps={protocol.steps} index={index} phase={phase} />}
         </aside>
       </main>
 
-      <div className="pt-4">
+      <div className="pt-[18px]">
         <Caption text={caption} />
       </div>
 
-      <nav className="flex gap-4 px-6 pt-4 pb-5">
+      <div className="flex gap-[18px] px-6 pt-[18px] pb-6">
         <OutlineButton onClick={onCallEarth} disabled={earth.running}>
-          <Signal01 size={22} /> Call Earth
+          <Signal01 size={24} /> Call Earth
         </OutlineButton>
         <OutlineButton onClick={onCheck} disabled={!canCheck} primary>
-          <Camera01 size={26} /> {busy ? 'Checking…' : 'Check my work'}
+          <Camera01 size={24} /> {busy ? 'Checking…' : 'Check my work'}
         </OutlineButton>
         <OutlineButton onClick={onReset}>
-          <RefreshCcw01 size={22} /> Reset
+          <RefreshCcw01 size={24} /> Reset
         </OutlineButton>
-      </nav>
+      </div>
     </div>
   )
 }
@@ -204,7 +204,7 @@ function OutlineButton({
     <Button
       variant="outline"
       className={cn(
-        'h-16 gap-3 rounded-(--radius) border-foreground bg-transparent px-7 text-lg font-bold tracking-[0.1em] uppercase hover:bg-foreground/10 disabled:border-faint disabled:opacity-100 disabled:text-faint',
+        'h-16 gap-3 rounded-(--radius) border-foreground bg-transparent px-7 text-lg font-bold tracking-[0.1em] uppercase duration-150 ease-(--ease-out-strong) hover:bg-foreground/10 active:scale-[0.97] focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground focus-visible:outline-solid disabled:border-faint disabled:opacity-100 disabled:text-faint motion-reduce:transition-none',
         primary && 'flex-1 border-2 text-2xl',
         className,
       )}
