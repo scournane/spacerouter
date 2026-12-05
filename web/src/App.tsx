@@ -1,31 +1,49 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera01, CheckCircle, XCircle } from '@untitledui/icons'
-import { ActionCard, BigButton, Handoff, Intro, MarsHud, TopBar, VerdictBanner } from '@/components/Panels'
+import { Feed } from '@/components/Feed'
+import {
+  ActionCard,
+  BigButton,
+  CONNECT_ICONS,
+  ConnectScreen,
+  Handoff,
+  Intro,
+  TopBar,
+  VerdictBanner,
+  type CheckState,
+} from '@/components/Panels'
 import { useCamera } from '@/hooks/useCamera'
-import { EARTH_ONE_WAY_MIN, useEarthLink } from '@/hooks/useEarthLink'
 import { getHealth, getProtocol, postCheck, setMars } from '@/lib/api'
+import { EARTH_ONE_WAY_MIN } from '@/lib/earth'
 import { speak, stopSpeech, unlockSpeech } from '@/lib/speech'
-import type { Health, Phase, Protocol, RunCheck, Verdict } from '@/types'
+import type { FeedItem, Health, Phase, Protocol, RunCheck, Tone, Verdict } from '@/types'
 
 const MAX_STRIKES = 2
+const VERDICT_WORD = { yes: 'PASS', no: 'FIX', cant_tell: 'UNCLEAR' } as const
 
 export default function App() {
   const [protocol, setProtocol] = useState<Protocol | null>(null)
   const [health, setHealth] = useState<Health | null>(null)
-  const [phase, setPhase] = useState<Phase>('intro')
+  const [phase, setPhase] = useState<Phase>('connect')
   const [index, setIndex] = useState(0)
   const [verdict, setVerdict] = useState<Verdict>({ kind: 'idle' })
   const [caption, setCaption] = useState('')
   const [busy, setBusy] = useState(false)
   const [checks, setChecks] = useState<RunCheck[]>([])
   const [summary, setSummary] = useState('')
+  const [feed, setFeed] = useState<FeedItem[]>([])
+  const [feedOpen, setFeedOpen] = useState(false)
+  const [online, setOnline] = useState(() => navigator.onLine)
+  const [shownRows, setShownRows] = useState(0)
+  const [connectStartedAt, setConnectStartedAt] = useState(() => Date.now())
+  const [, setTick] = useState(0)
 
   // Per-run bookkeeping. Reset swaps in a new object, so a check that was in flight
   // when Reset was pressed sees a different run and drops its result.
   const run = useRef({ id: crypto.randomUUID(), strikes: {} as Record<string, number>, fixes: 0, busy: false })
+  const feedId = useRef(0)
 
   const camera = useCamera()
-  const earth = useEarthLink()
 
   useEffect(() => {
     getProtocol().then(setProtocol)
@@ -38,6 +56,27 @@ export default function App() {
     const timer = setInterval(refresh, 2000)
     return () => clearInterval(timer)
   }, [])
+
+  useEffect(() => {
+    const on = () => setOnline(true)
+    const off = () => setOnline(false)
+    window.addEventListener('online', on)
+    window.addEventListener('offline', off)
+    return () => {
+      window.removeEventListener('online', on)
+      window.removeEventListener('offline', off)
+    }
+  }, [])
+
+  // Systems check: reveal one row at a time so the screen reads as checks running in order.
+  useEffect(() => {
+    if (phase !== 'connect') return
+    const timer = setInterval(() => {
+      setShownRows(n => Math.min(5, n + 1))
+      setTick(t => t + 1)
+    }, 700)
+    return () => clearInterval(timer)
+  }, [phase])
 
   async function toggleMars() {
     await setMars(!health?.mars_switch)
@@ -52,28 +91,80 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey)
   })
 
+  function post(kind: FeedItem['kind'], text: string, tone: Tone = 'info', image?: string | null) {
+    const item = { id: ++feedId.current, kind, text, at: Date.now(), tone, image }
+    setFeed(list => [...list, item])
+  }
+
   function say(text: string) {
     setCaption(text)
+    post('ai', text)
     return speak(text)
   }
 
+  // ---- Systems check rows ----
+  const waited = Date.now() - connectStartedAt
+  const cameraRow: CheckState = camera.error ? 'fail' : camera.ready ? 'ok' : 'checking'
+  const hasKey = !!health?.model
+  const timedOut = waited > 6000
+  const cloudRow: CheckState = !health
+    ? timedOut ? 'off' : 'checking'
+    : health.link_up === true
+      ? 'ok'
+      : !hasKey || !online || health.link_up === false || timedOut
+        ? 'off'
+        : 'checking'
+  const localRow: CheckState = !health
+    ? timedOut ? 'fail' : 'checking'
+    : health.local_ready === true
+      ? 'ok'
+      : health.local_ready === false
+        ? 'fail'
+        : timedOut
+          ? 'fail'
+          : 'checking'
+  const rows = [
+    { icon: CONNECT_ICONS.camera, label: 'Camera', state: cameraRow, detail: camera.error ? 'Blocked. Allow the camera and reload.' : camera.ready ? 'Live' : 'Starting…' },
+    { icon: CONNECT_ICONS.network, label: 'Network', state: (online ? 'ok' : 'off') as CheckState, detail: online ? 'Online' : 'No Wi-Fi' },
+    {
+      icon: CONNECT_ICONS.cloud,
+      label: 'Cloud AI',
+      state: cloudRow,
+      detail: cloudRow === 'ok' ? `Reachable · ${health?.model}` : cloudRow === 'checking' ? 'Reaching the model…' : !hasKey ? 'No API key' : 'Unreachable',
+    },
+    {
+      icon: CONNECT_ICONS.local,
+      label: 'On-device AI',
+      state: localRow,
+      detail: localRow === 'ok' ? `Ready · ${health?.local_model}` : localRow === 'checking' ? 'Loading…' : 'Not running',
+    },
+    { icon: CONNECT_ICONS.earth, label: 'Earth link', state: 'ok' as CheckState, detail: `Connected · ${EARTH_ONE_WAY_MIN} min each way` },
+  ]
+  const allShown = shownRows >= rows.length
+  const settled = allShown && rows.every(r => r.state !== 'checking')
+  const aiReady = cloudRow === 'ok' || localRow === 'ok'
+  const connectVerdict = !settled ? null : cloudRow === 'ok' ? 'Online' : localRow === 'ok' ? 'Mars mode' : 'No AI reachable'
+
+  // ---- Run ----
   function onBegin() {
     unlockSpeech()
     if (!protocol) return
-    earth.send('Medical event reported')
+    setFeedOpen(true)
+    post('earth', 'MEDICAL EVENT\nCrew member injured. AI coach engaged on Mars.\nLive updates follow.')
     setPhase('triage')
-    say(`Message sent to Earth. It reaches them in ${EARTH_ONE_WAY_MIN} minutes, so I'll work with you now. ${protocol.triage.question}`)
+    say(`Earth has been alerted. Messages take ${EARTH_ONE_WAY_MIN} minutes, so I'll work with you now. ${protocol.triage.question}`)
   }
 
   function onTriage(yes: boolean) {
     if (!protocol) return
+    post('crew', yes ? 'Yes, heavy bleeding from a limb.' : 'No.')
     if (!yes) {
-      earth.send('No heavy limb bleeding reported')
+      post('earth', 'ASSESSMENT\nNo heavy limb bleeding reported.\nOutside this protocol. Crew told to get help.', 'unsure')
       setPhase('stopped')
       say(protocol.triage.no)
       return
     }
-    earth.send('Heavy bleeding from a limb')
+    post('earth', 'ASSESSMENT\nHeavy bleeding from a limb, reported by crew.\nProtocol selected: tourniquet.')
     setPhase('running')
     setIndex(0)
     say(protocol.steps[0].say)
@@ -87,23 +178,42 @@ export default function App() {
 
     myRun.busy = true
     setBusy(true)
-    setVerdict({ kind: 'checking', title: 'Checking…' })
+    post('crew', 'Check my work.')
+    setVerdict({ kind: 'checking', title: 'Checking' })
     const image = camera.grabFrame()
     const r = image
       ? await postCheck(step.id, image, myRun.id)
-      : { answer: 'cant_tell' as const, reason: 'Camera is not running. Allow the camera and reload.', ms: null }
+      : { answer: 'cant_tell' as const, reason: 'Camera is not running. Allow the camera and reload.', ms: null, seen: '' }
     if (run.current !== myRun) return
-    myRun.busy = false
-    setBusy(false)
+    // A pass keeps the button locked until the next step is up, so the same step can't be checked twice.
+    if (r.answer !== 'yes') {
+      myRun.busy = false
+      setBusy(false)
+    }
     setChecks(list => [...list, { stepTitle: step.title, answer: r.answer, reason: r.reason, image, at: new Date().toISOString() }])
 
-    const secs = r.ms !== null ? ` · AI ${(r.ms / 1000).toFixed(1)} s` : ''
+    const secs = r.ms !== null ? `${(r.ms / 1000).toFixed(1)} s` : ''
+    const tone: Tone = r.answer === 'yes' ? 'pass' : r.answer === 'no' ? 'fix' : 'unsure'
+    post(
+      'earth',
+      [
+        `${step.title.toUpperCase()} · ${VERDICT_WORD[r.answer]}`,
+        `AI read: ${r.seen || r.reason}`,
+        r.answer === 'no' ? `Correction given: ${step.fix}` : '',
+        secs ? `Judged on Mars in ${secs}.` : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      tone,
+      image,
+    )
 
     if (r.answer === 'yes') {
-      earth.send(`${step.title}: done`, 'pass')
-      setVerdict({ kind: 'pass', title: 'Pass', reason: `${r.reason || step.pass}${secs}` })
+      setVerdict({ kind: 'pass', title: 'Pass', reason: `${r.reason || step.pass}${secs ? ` · AI ${secs}` : ''}` })
       await say(step.pass)
       if (run.current !== myRun) return
+      myRun.busy = false
+      setBusy(false)
       setVerdict({ kind: 'idle' })
       if (index === protocol.steps.length - 1) return finish()
       setIndex(index + 1)
@@ -112,15 +222,15 @@ export default function App() {
     }
 
     if (r.answer === 'no') {
-      earth.send(`${step.title}: corrected (${r.reason})`, 'fix')
       myRun.fixes++
       myRun.strikes[step.id] = (myRun.strikes[step.id] ?? 0) + 1
       if (myRun.strikes[step.id] >= MAX_STRIKES) {
         setPhase('help')
         setVerdict({ kind: 'help', title: 'Get help', reason: r.reason })
+        post('earth', `ALERT\nTwo failed checks on "${step.title}". Crew told to stop and get help.`, 'fix')
         say(protocol.get_help)
       } else {
-        setVerdict({ kind: 'fix', title: 'Fix', reason: `${r.reason}${secs}` })
+        setVerdict({ kind: 'fix', title: 'Fix', reason: `${r.reason}${secs ? ` · AI ${secs}` : ''}` })
         say(step.fix)
       }
       return
@@ -135,21 +245,25 @@ export default function App() {
     const at = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
     const n = protocol.steps.length
     const fixes = run.current.fixes
-    earth.send('Hand-off report: tourniquet applied', 'pass')
+    const line = `Tourniquet on at ${at}. ${n} of ${n} checks passed, ${fixes} correction${fixes === 1 ? '' : 's'}.`
+    post('earth', `HAND-OFF REPORT\n${line}\nRequesting Earth's plan for next care.`, 'pass')
     setPhase('done')
-    setSummary(`Tourniquet on at ${at}. ${n} of ${n} checks passed, ${fixes} correction${fixes === 1 ? '' : 's'}.`)
+    setSummary(line)
     say(`${protocol.done.say} The full report reaches Earth in ${EARTH_ONE_WAY_MIN} minutes.`)
   }
 
   function onReset() {
     stopSpeech()
-    earth.reset()
     run.current = { id: crypto.randomUUID(), strikes: {}, fixes: 0, busy: false }
-    setPhase('intro')
+    setPhase('connect')
+    setShownRows(0)
+    setConnectStartedAt(Date.now())
     setIndex(0)
     setBusy(false)
     setChecks([])
     setSummary('')
+    setFeed([])
+    setFeedOpen(false)
     setVerdict({ kind: 'idle' })
     setCaption('')
   }
@@ -157,7 +271,13 @@ export default function App() {
   const step = protocol?.steps[index]
   const treatSteps = protocol?.steps.filter(s => s.phase === 'treat') ?? []
   const stage =
-    phase === 'intro' ? null : phase === 'done' ? 2 : phase === 'triage' || step?.phase === 'assess' ? 0 : 1
+    phase === 'connect' || phase === 'intro'
+      ? null
+      : phase === 'done'
+        ? 2
+        : phase === 'triage' || step?.phase === 'assess'
+          ? 0
+          : 1
   const stepLabel =
     step?.phase === 'treat'
       ? `Treat · step ${treatSteps.indexOf(step) + 1} of ${treatSteps.length} · ${step.title}`
@@ -168,51 +288,57 @@ export default function App() {
       <TopBar
         stage={stage}
         health={health}
-        enRoute={earth.enRoute}
-        nextArrivalMs={earth.nextArrivalMs}
+        feedCount={feed.filter(i => i.kind === 'earth').length}
+        feedOpen={feedOpen}
+        onToggleFeed={() => setFeedOpen(o => !o)}
         onToggleMars={toggleMars}
         onReset={onReset}
       />
 
-      <main className="relative min-h-0 overflow-hidden bg-black">
-        <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
+      <div className="flex min-h-0">
+        <main className="relative min-h-0 flex-1 overflow-hidden bg-black">
+          <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
 
-        {health?.mode === 'local' && verdict.kind === 'idle' && phase !== 'intro' && phase !== 'done' && <MarsHud />}
-        <VerdictBanner verdict={verdict} />
+          <VerdictBanner verdict={verdict} />
 
-        {phase === 'triage' && protocol && (
-          <ActionCard label="Assess" text={caption}>
-            <BigButton onClick={() => onTriage(true)}>
-              <CheckCircle size={24} /> Yes
-            </BigButton>
-            <BigButton onClick={() => onTriage(false)}>
-              <XCircle size={24} /> No
-            </BigButton>
-          </ActionCard>
-        )}
+          {phase === 'triage' && protocol && (
+            <ActionCard label="Assess" text={protocol.triage.question}>
+              <BigButton onClick={() => onTriage(true)}>
+                <CheckCircle size={24} /> Yes
+              </BigButton>
+              <BigButton onClick={() => onTriage(false)}>
+                <XCircle size={24} /> No
+              </BigButton>
+            </ActionCard>
+          )}
 
-        {phase === 'running' && (
-          <ActionCard label={stepLabel} text={caption}>
-            <BigButton onClick={onCheck} disabled={busy} className="px-10 text-2xl">
-              <Camera01 size={26} /> {busy ? 'Checking…' : 'Check'}
-            </BigButton>
-          </ActionCard>
-        )}
+          {phase === 'running' && (
+            <ActionCard label={stepLabel} text={caption}>
+              <BigButton onClick={onCheck} disabled={busy} className="px-10 text-2xl">
+                <Camera01 size={26} /> {busy ? 'Checking…' : 'Check'}
+              </BigButton>
+            </ActionCard>
+          )}
 
-        {(phase === 'help' || phase === 'stopped') && <ActionCard label="Stop" text={caption} />}
+          {(phase === 'help' || phase === 'stopped') && <ActionCard label="Stop" text={caption} />}
 
-        {phase === 'done' && (
-          <Handoff summary={summary} packets={earth.packets} arrivesAt={earth.arrivesAt} checks={checks} />
-        )}
+          {phase === 'done' && <Handoff summary={summary} uplinks={feed.filter(i => i.kind === 'earth')} checks={checks} />}
 
-        {phase === 'intro' && <Intro onBegin={onBegin} />}
+          {phase === 'intro' && <Intro onBegin={onBegin} />}
 
-        {camera.error && (
-          <div className="absolute inset-x-6 top-6 rounded-(--radius) border border-fix bg-black/85 px-6 py-4 text-xl text-fix">
-            Camera problem: {camera.error}. Allow the camera and reload.
-          </div>
-        )}
-      </main>
+          {phase === 'connect' && (
+            <ConnectScreen
+              rows={rows}
+              shown={shownRows}
+              verdict={connectVerdict}
+              canContinue={settled && aiReady && cameraRow === 'ok'}
+              onContinue={() => setPhase('intro')}
+            />
+          )}
+        </main>
+
+        {feedOpen && <Feed items={feed} onClose={() => setFeedOpen(false)} />}
+      </div>
     </div>
   )
 }

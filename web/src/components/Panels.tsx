@@ -1,16 +1,22 @@
 import {
   AlertTriangle,
+  Camera01,
   CheckCircle,
   CheckVerified01,
   CpuChip01,
+  Globe02,
   HelpCircle,
+  Loading02,
+  MessageChatSquare,
   RefreshCcw01,
   Send01,
   Signal01,
+  Wifi,
   XCircle,
 } from '@untitledui/icons'
 import { cn } from '@/lib/utils'
-import type { Health, Packet, RunCheck, Verdict } from '@/types'
+import { EARTH_ONE_WAY_MS } from '@/lib/earth'
+import type { FeedItem, Health, RunCheck, Verdict } from '@/types'
 
 function Tag({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
@@ -20,25 +26,22 @@ function Tag({ className, children }: { className?: string; children: React.Reac
   )
 }
 
-export function clock(ms: number) {
-  const s = Math.max(0, Math.ceil(ms / 1000))
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
-}
-
 const PHASES = ['Assess', 'Treat', 'Hand off'] as const
 
 export function TopBar({
   stage,
   health,
-  enRoute,
-  nextArrivalMs,
+  feedCount,
+  feedOpen,
+  onToggleFeed,
   onToggleMars,
   onReset,
 }: {
   stage: number | null
   health: Health | null
-  enRoute: number
-  nextArrivalMs: number | null
+  feedCount: number
+  feedOpen: boolean
+  onToggleFeed: () => void
   onToggleMars: () => void
   onReset: () => void
 }) {
@@ -47,31 +50,50 @@ export function TopBar({
     <header className="flex items-center gap-6 border-b px-6 py-3">
       <span className="text-xl font-bold tracking-[0.1em] uppercase">Flight Surgeon</span>
 
-      <ol className="flex items-center gap-2">
-        {PHASES.map((name, i) => (
-          <li key={name} className="flex items-center gap-2">
-            {i > 0 && <span className="h-px w-6 bg-border" />}
-            <span className={cn('label', stage === null ? 'text-faint' : i < stage ? 'text-pass' : i === stage ? 'text-foreground' : 'text-faint')}>
-              {name}
-            </span>
-          </li>
-        ))}
+      <ol className="flex items-center gap-3">
+        {PHASES.map((name, i) => {
+          const done = stage !== null && i < stage
+          const current = stage === i
+          return (
+            <li key={name} className="flex items-center gap-3">
+              {i > 0 && (
+                <span className="relative h-px w-10 overflow-hidden bg-border">
+                  <span
+                    className="absolute inset-y-0 left-0 bg-pass transition-[width] duration-700 ease-out"
+                    style={{ width: stage !== null && i <= stage ? '100%' : '0%' }}
+                  />
+                </span>
+              )}
+              <span
+                className={cn(
+                  'label flex items-center gap-1.5 transition-colors duration-500',
+                  done ? 'text-pass' : current ? 'text-foreground' : 'text-faint',
+                )}
+              >
+                {done && <CheckCircle size={14} />}
+                {name}
+              </span>
+            </li>
+          )
+        })}
       </ol>
 
       <span className="mr-auto" />
 
-      {nextArrivalMs !== null && (
-        <Tag className="border-foreground text-foreground">
-          <Send01 size={16} />
-          Sending to Earth · {enRoute} en route · next lands {clock(nextArrivalMs)}
-        </Tag>
-      )}
       <button type="button" onClick={onToggleMars} title="Mars mode (M)">
-        <Tag className={cn(health?.problem || local ? 'border-fix text-fix' : 'text-muted-foreground')}>
+        <Tag className={cn(local ? 'border-fix text-fix' : 'text-muted-foreground')}>
           {local ? <CpuChip01 size={16} /> : <Signal01 size={16} />}
-          {health?.problem ?? (local ? 'Mars mode' : 'Cloud')}
+          {local ? 'Mars mode · on-device AI' : 'Cloud AI'}
         </Tag>
       </button>
+      {stage !== null && (
+        <button type="button" onClick={onToggleFeed}>
+          <Tag className={cn(feedOpen ? 'border-foreground text-foreground' : 'text-muted-foreground')}>
+            <MessageChatSquare size={16} /> Earth link
+            {feedCount > 0 && <span className="rounded-sm bg-foreground px-1.5 text-xs text-background tabular-nums">{feedCount}</span>}
+          </Tag>
+        </button>
+      )}
       <button type="button" onClick={onReset} className="label flex items-center gap-2 text-muted-foreground hover:text-foreground">
         <RefreshCcw01 size={16} /> Reset
       </button>
@@ -79,15 +101,78 @@ export function TopBar({
   )
 }
 
+export type CheckState = 'checking' | 'ok' | 'off' | 'fail'
+
+function CheckRow({ icon: Icon, label, state, detail }: { icon: typeof Wifi; label: string; state: CheckState; detail: string }) {
+  return (
+    <li className="animate-in fade-in slide-in-from-left-2 flex items-center gap-4 border-b border-border py-4 duration-500">
+      <Icon size={26} className="text-muted-foreground" />
+      <span className="label w-56 text-lg">{label}</span>
+      <span className={cn('flex-1 text-lg', state === 'ok' ? 'text-foreground' : state === 'checking' ? 'text-muted-foreground' : 'text-unsure')}>
+        {detail}
+      </span>
+      {state === 'checking' ? (
+        <Loading02 size={26} className="animate-spin text-muted-foreground" />
+      ) : state === 'ok' ? (
+        <CheckCircle size={26} className="text-pass" />
+      ) : state === 'off' ? (
+        <AlertTriangle size={26} className="text-unsure" />
+      ) : (
+        <XCircle size={26} className="text-fix" />
+      )}
+    </li>
+  )
+}
+
+export function ConnectScreen({
+  rows,
+  shown,
+  verdict,
+  canContinue,
+  onContinue,
+}: {
+  rows: { icon: typeof Wifi; label: string; state: CheckState; detail: string }[]
+  shown: number
+  verdict: string | null
+  canContinue: boolean
+  onContinue: () => void
+}) {
+  return (
+    <div className="absolute inset-0 flex flex-col justify-center bg-black/90 px-14">
+      <div className="w-full max-w-[760px]">
+        <div className="label flex items-center gap-3 text-muted-foreground">
+          {!verdict && <Loading02 size={18} className="animate-spin" />}
+          Systems check
+        </div>
+        <div className="mt-2 text-[48px] leading-none font-bold tracking-[0.02em] uppercase">
+          {verdict ?? 'Connecting'}
+        </div>
+        <ol className="mt-8">
+          {rows.slice(0, shown).map(r => (
+            <CheckRow key={r.label} {...r} />
+          ))}
+        </ol>
+        {canContinue && (
+          <BigButton onClick={onContinue} className="animate-in fade-in mt-10 px-12 text-2xl duration-500">
+            Continue
+          </BigButton>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export const CONNECT_ICONS = { camera: Camera01, network: Wifi, cloud: Globe02, local: CpuChip01, earth: Send01 }
+
 export function Intro({ onBegin }: { onBegin: () => void }) {
   const lines = [
     ['Assess', 'Show the injury. The AI works out what it is with you.'],
     ['Treat', 'Follow each step. The AI checks your hands and corrects you the moment something is off.'],
-    ['Earth', 'Everything is sent to doctors on Earth as you go. It takes 20 minutes to reach them.'],
+    ['Earth', 'Every photo and finding is sent to doctors on Earth as you go. It takes 20 minutes to reach them.'],
   ]
   return (
     <div className="absolute inset-0 flex flex-col justify-center bg-black/80 px-14">
-      <div className="max-w-[620px]">
+      <div className="max-w-[640px]">
         <div className="text-[64px] leading-none font-bold tracking-[0.02em] uppercase">Flight Surgeon</div>
         <div className="mt-5 text-2xl leading-snug">An AI coach that watches your hands and catches mistakes as they happen.</div>
         <ol className="mt-10 space-y-5">
@@ -103,7 +188,6 @@ export function Intro({ onBegin }: { onBegin: () => void }) {
         <BigButton onClick={onBegin} className="mt-12 px-12 text-2xl">
           Begin
         </BigButton>
-        <div className="mt-4 text-sm text-faint">Training only. The 20-minute link to Earth is simulated.</div>
       </div>
     </div>
   )
@@ -115,7 +199,9 @@ export function ActionCard({ label, text, children }: { label: string; text: str
     <div className="absolute inset-x-6 bottom-6 flex items-center gap-6 rounded-(--radius) border border-border bg-black/85 px-7 py-5">
       <div className="min-w-0 flex-1">
         <div className="label text-muted-foreground">{label}</div>
-        <div className="mt-1 text-3xl leading-tight font-medium">{text}</div>
+        <div key={text} className="animate-in fade-in mt-1 text-3xl leading-tight font-medium duration-300">
+          {text}
+        </div>
       </div>
       {children}
     </div>
@@ -137,7 +223,7 @@ export function BigButton({ className, ...props }: React.ComponentProps<'button'
 
 const VERDICT_STYLE = {
   idle: { box: '', icon: null },
-  checking: { box: 'border border-border bg-black/85 text-foreground', icon: null },
+  checking: { box: 'border border-border bg-black/85 text-foreground', icon: Loading02 },
   pass: { box: 'bg-pass text-white', icon: CheckCircle },
   fix: { box: 'bg-fix text-white', icon: XCircle },
   unsure: { box: 'bg-unsure text-black', icon: HelpCircle },
@@ -148,11 +234,12 @@ const VERDICT_STYLE = {
 export function VerdictBanner({ verdict }: { verdict: Verdict }) {
   if (verdict.kind === 'idle' || verdict.kind === 'done') return null
   const { box, icon: Icon } = VERDICT_STYLE[verdict.kind]
+  const checking = verdict.kind === 'checking'
   return (
-    <div className={cn('absolute inset-x-6 top-6 flex items-center gap-5 rounded-(--radius) px-7 py-5', box)}>
-      {Icon && <Icon size={56} className="shrink-0" />}
+    <div className={cn('animate-in fade-in slide-in-from-top-2 absolute inset-x-6 top-6 flex items-center gap-5 rounded-(--radius) px-7 py-5 duration-300', box)}>
+      {Icon && <Icon size={checking ? 36 : 56} className={cn('shrink-0', checking && 'animate-spin')} />}
       <div>
-        <div className={cn('font-bold tracking-[0.02em] uppercase', verdict.kind === 'checking' ? 'text-3xl' : 'text-[64px] leading-none')}>
+        <div className={cn('font-bold tracking-[0.02em] uppercase', checking ? 'text-3xl' : 'text-[64px] leading-none')}>
           {verdict.title}
         </div>
         {verdict.reason && <div className="mt-2 text-xl">{verdict.reason}</div>}
@@ -161,30 +248,9 @@ export function VerdictBanner({ verdict }: { verdict: Verdict }) {
   )
 }
 
-// Mars mode readout over the camera, big enough to read from the back of the booth.
-export function MarsHud() {
-  return (
-    <div className="label absolute top-6 right-6 flex items-center gap-2.5 rounded-(--radius) border border-fix bg-black/70 px-4 py-2.5 text-lg text-fix">
-      <CpuChip01 size={22} /> Mars mode · On-device model
-    </div>
-  )
-}
-
-const TONE_ICON = { info: Send01, pass: CheckCircle, fix: XCircle, unsure: HelpCircle } as const
-const TONE_COLOR = { info: 'text-foreground', pass: 'text-pass', fix: 'text-fix', unsure: 'text-unsure' } as const
 const hhmmss = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
 
-export function Handoff({
-  summary,
-  packets,
-  arrivesAt,
-  checks,
-}: {
-  summary: string
-  packets: Packet[]
-  arrivesAt: (p: Packet) => number
-  checks: RunCheck[]
-}) {
+export function Handoff({ summary, uplinks, checks }: { summary: string; uplinks: FeedItem[]; checks: RunCheck[] }) {
   const now = Date.now()
   return (
     <div className="absolute inset-0 grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-8 overflow-y-auto bg-black/95 p-8">
@@ -195,17 +261,16 @@ export function Handoff({
         </div>
         <div className="mt-3 text-xl">{summary}</div>
 
-        <div className="label mt-8 text-muted-foreground">Timeline · sent to Earth</div>
+        <div className="label mt-8 text-muted-foreground">Sent to Earth</div>
         <ol className="mt-3 ml-2.5 border-l border-border">
-          {packets.map((p, i) => {
-            const Icon = TONE_ICON[p.tone]
-            const left = arrivesAt(p) - now
+          {uplinks.map(p => {
+            const left = p.at + EARTH_ONE_WAY_MS - now
             return (
-              <li key={i} className="relative pb-4 pl-6">
-                <Icon size={20} className={cn('absolute top-0.5 -left-2.5 bg-black', TONE_COLOR[p.tone])} />
-                <div className="text-lg">{p.label}</div>
+              <li key={p.id} className="relative pb-4 pl-6">
+                <Send01 size={18} className="absolute top-0.5 -left-2.5 bg-black text-muted-foreground" />
+                <div className="text-lg">{p.text.split('\n')[0]}</div>
                 <div className="text-sm text-muted-foreground tabular-nums">
-                  Mars {hhmmss(p.sentAt)} · {left > 0 ? `reaches Earth in ${clock(left)}` : 'received on Earth'}
+                  Mars {hhmmss(p.at)} · {left > 0 ? `reaches Earth in ${Math.ceil(left / 60_000)} min` : 'received on Earth'}
                 </div>
               </li>
             )

@@ -36,11 +36,13 @@ export type Health = {
   model: string
   problem: string | null
   mode?: 'cloud' | 'local' | 'none'
+  link_up?: boolean | null
+  local_ready?: boolean | null
   mars_switch?: boolean
   local_model?: string
 }
 
-export type Phase = 'intro' | 'triage' | 'running' | 'help' | 'stopped' | 'done'
+export type Phase = 'connect' | 'intro' | 'triage' | 'running' | 'help' | 'stopped' | 'done'
 
 export type VerdictKind = 'idle' | 'checking' | 'pass' | 'fix' | 'unsure' | 'help' | 'done'
 
@@ -48,4 +50,7 @@ export type Verdict = { kind: VerdictKind; title?: string; reason?: string }
 
 export type RunCheck = { stepTitle: string; answer: Answer; reason: string; image: string | null; at: string }
 
-export type Packet = { label: string; tone: 'info' | 'pass' | 'fix' | 'unsure'; sentAt: number }
+export type Tone = 'info' | 'pass' | 'fix' | 'unsure'
+
+// One line in the live feed: what the AI said, what the crew did, or an update sent to Earth.
+export type FeedItem = { id: number; kind: 'ai' | 'crew' | 'earth'; text: string; at: number; tone: Tone; image?: string | null }
