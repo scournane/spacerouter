@@ -77,7 +77,6 @@ The app runs as one flow: a start page with a systems check (camera, network, cl
 on-device AI, Earth link), a short intake survey, then the camera page for Assess and Treat,
 and a hand-off record at the end. A chat button on the camera page slides out the link to Earth:
 what the AI said, what the crew did, and every photo and finding sent to Earth, with a ring
-where the AI looked and a 20 minute travel time. With no cloud key set yet, every check runs
-on the laptop model (Mars mode). The cloud model is not wired up yet; the pick is xAI
-`grok-4.20-0309-non-reasoning` (needs an xAI key), with an Anthropic model as the runner-up
-(needs an adapter).
+where the AI looked and a 20 minute travel time. Checks run on xAI
+`grok-4.20-0309-non-reasoning` (about a second each), and fall back to the laptop model (Mars
+mode) when the cloud can't be reached. Set `PROVIDER=xai`, `API_KEY` and `MODEL` in `.env`.
