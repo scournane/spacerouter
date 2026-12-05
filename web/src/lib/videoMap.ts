@@ -27,6 +27,27 @@ export function frameToBox(
 
 export const onScreen = ([x, y]: readonly [number, number]) => x >= 0 && x <= 1 && y >= 0 && y <= 1
 
+export type FrameBox = readonly [number, number, number, number]
+
+// A ring on the point, big enough to circle the box [x1, y1, x2, y2] if there is one.
+// x and y are fractions of the element; d is the ring's diameter as a fraction of the
+// element's width, or null when there is no box to size it from.
+export function ringAround(
+  point: readonly [number, number],
+  box: FrameBox | null | undefined,
+  frameW: number,
+  frameH: number,
+  boxW: number,
+  boxH: number,
+  mirror = true,
+) {
+  const [x, y] = frameToBox(point, frameW, frameH, boxW, boxH, mirror)
+  if (!box) return { x, y, d: null }
+  const a = frameToBox([box[0], box[1]], frameW, frameH, boxW, boxH, mirror)
+  const b = frameToBox([box[2], box[3]], frameW, frameH, boxW, boxH, mirror)
+  return { x, y, d: Math.hypot((b[0] - a[0]) * boxW, (b[1] - a[1]) * boxH) / boxW }
+}
+
 // The same mapping for the live video element: its frame size and its box on the page.
 export function frameToVideo(point: readonly [number, number], video: HTMLVideoElement, mirror = true) {
   return frameToBox(point, video.videoWidth, video.videoHeight, video.clientWidth, video.clientHeight, mirror)

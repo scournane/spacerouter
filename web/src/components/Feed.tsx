@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { CheckCircle, HelpCircle, MessageChatSquare, Send01, XClose, XCircle } from '@untitledui/icons'
 import { EARTH_ONE_WAY_MS } from '@/lib/earth'
 import { cn } from '@/lib/utils'
-import { frameToBox, onScreen } from '@/lib/videoMap'
-import type { FeedItem } from '@/types'
+import { onScreen, ringAround } from '@/lib/videoMap'
+import type { FeedItem, Spot } from '@/types'
 
 const hhmmss = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
 const TONE_ICON = { info: Send01, pass: CheckCircle, fix: XCircle, unsure: HelpCircle } as const
@@ -26,9 +26,9 @@ function Typed({ text, live }: { text: string; live: boolean }) {
 }
 
 // The photo sent to Earth, mirrored and cropped to 16:9 like the live camera, with a ring where the AI looked.
-function Shot({ src, point, tone }: { src: string; point?: [number, number] | null; tone: FeedItem['tone'] }) {
+function Shot({ src, spot, tone }: { src: string; spot: Spot; tone: FeedItem['tone'] }) {
   const [size, setSize] = useState<[number, number]>([16, 9])
-  const ring = point ? frameToBox(point, size[0], size[1], 16, 9) : null
+  const ring = spot.point ? ringAround(spot.point, spot.box, size[0], size[1], 16, 9) : null
   return (
     <div className="relative mt-2 overflow-hidden rounded-(--radius)">
       <img
@@ -37,10 +37,10 @@ function Shot({ src, point, tone }: { src: string; point?: [number, number] | nu
         className="aspect-video w-full -scale-x-100 object-cover"
         onLoad={e => setSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])}
       />
-      {ring && onScreen(ring) && (
+      {ring && onScreen([ring.x, ring.y]) && (
         <span
-          className={cn('absolute size-14 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px]', RING_COLOR[tone])}
-          style={{ left: `${ring[0] * 100}%`, top: `${ring[1] * 100}%` }}
+          className={cn('absolute aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px]', RING_COLOR[tone])}
+          style={{ left: `${ring.x * 100}%`, top: `${ring.y * 100}%`, width: ring.d ? `max(32px, calc(${ring.d * 100}% + 8px))` : '56px' }}
         />
       )}
     </div>
@@ -71,7 +71,7 @@ function Uplink({ item, now, live }: { item: FeedItem; now: number; live: boolea
         )}
         <span className="ml-auto">{hhmmss(item.at)}</span>
       </div>
-      {item.image && <Shot src={item.image} point={item.point} tone={item.tone} />}
+      {item.image && <Shot src={item.image} spot={item} tone={item.tone} />}
       <div className="mt-2 font-mono text-sm leading-snug whitespace-pre-line">
         <Typed text={item.text} live={live} />
       </div>

@@ -7,7 +7,25 @@
     "prop": "Rolled towel in a light sleeve = the arm. A glove on one end = the HAND end. The other end = the SHOULDER end.",
     "wound": "Red tape around the middle of the arm.",
     "tourniquet": "A brightly colored strap.",
-    "camera": "Whole prop arm across the frame, glove and both ends visible."
+    "camera": "Whole prop arm across the frame, glove and both ends visible.",
+    "colors": {
+      "note": "Colors the live tracker looks for. hue in degrees (a range like [345, 4] wraps through red), sat and val from 0 to 1, area as fractions of the frame. grow is a looser color that only widens a blob already found. Set hand to null to turn the glove marks off.",
+      "wound": {
+        "note": "Red tape or red marker. The narrow hue band keeps out skin, knuckles and cheeks, which lean orange or sit darker.",
+        "hue": [345, 4],
+        "sat": [0.5, 1],
+        "val": [0.55, 1],
+        "area": [0.0015, 0.15],
+        "grow": { "hue": [340, 12], "sat": [0.4, 1], "val": [0.5, 1] }
+      },
+      "hand": {
+        "note": "PLACEHOLDER: a blue nitrile glove. Set this to the real glove color.",
+        "hue": [195, 235],
+        "sat": [0.4, 1],
+        "val": [0.3, 1],
+        "area": [0.004, 0.15]
+      }
+    }
   },
   "intake": [
     {
@@ -112,6 +130,9 @@
   "overlay": {
     "timer_step": "tighten",
     "timer": "Tourniquet on",
-    "applied_at": "Tourniquet on at"
+    "applied_at": "Tourniquet on at",
+    "wound": "Wound",
+    "hand": "Hand end",
+    "frame_hint": "Move the whole arm into view"
   }
 }
