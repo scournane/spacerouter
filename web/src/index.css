@@ -112,12 +112,12 @@
   }
 }
 
-/* One thin line running out along the uplink bar while a message is on its way to Earth. */
-@keyframes uplink-sweep {
+/* The uplink bar keeps filling its remaining length while a message is on its way to Earth. */
+@keyframes uplink-fill {
   from {
-    transform: translateX(-100%);
+    transform: scaleX(0);
   }
   to {
-    transform: translateX(0);
+    transform: scaleX(1);
   }
 }
