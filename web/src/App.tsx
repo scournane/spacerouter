@@ -6,6 +6,7 @@ import {
   ActionCard,
   BigButton,
   CONNECT_ICONS,
+  DescribePage,
   FramingGuide,
   Handoff,
   IntakePage,
@@ -16,7 +17,7 @@ import {
   type CheckState,
 } from '@/components/Panels'
 import { useCamera } from '@/hooks/useCamera'
-import { getHealth, getProtocol, postAsk, postCheck, setMars } from '@/lib/api'
+import { getHealth, getProtocol, postAsk, postCheck, postCustomProtocol, setMars } from '@/lib/api'
 import { EARTH_ONE_WAY_MIN } from '@/lib/earth'
 import { onSpeakingChange, speak, stopSpeech, unlockSpeech } from '@/lib/speech'
 import type { FeedItem, Health, Phase, Protocol, RunCheck, Tone, Verdict } from '@/types'
@@ -33,6 +34,10 @@ type Case = CaseSummary & {
   summary: string
   intakeIndex: number
   asking: boolean
+  custom?: Protocol // AI-written steps for a custom injury (not reviewed)
+  describing: boolean // on the "Describe the injury" page
+  writing: boolean // waiting for the AI to write the steps
+  writeError?: string
 }
 
 function newCase(number: number, phase: Phase = 'start', feed: FeedItem[] = []): Case {
@@ -51,6 +56,8 @@ function newCase(number: number, phase: Phase = 'start', feed: FeedItem[] = []):
     summary: '',
     intakeIndex: 0,
     asking: false,
+    describing: false,
+    writing: false,
   }
 }
 
@@ -78,6 +85,8 @@ export default function App() {
 
   const current = cases.find(c => c.id === activeId) ?? cases[0]
   const { phase, index, verdict, caption, busy, checks, summary, feed, intakeIndex, answers, asking } = current
+  // The steps this case follows: its AI-written ones for a custom injury, else the reviewed protocol.
+  const steps = current.custom ?? protocol
 
   function patch(id: string, fn: (c: Case) => Partial<Case>) {
     setCases(list => list.map(c => (c.id === id ? { ...c, ...fn(c) } : c)))
@@ -170,11 +179,11 @@ export default function App() {
   async function onAsk(question: string) {
     unlockSpeech()
     const id = current.id
-    if (!protocol || asking) return
-    const stepId = phase === 'done' ? null : (protocol.steps[index]?.id ?? null)
+    if (!steps || asking) return
+    const stepId = phase === 'done' ? null : (steps.steps[index]?.id ?? null)
     post(id, 'crew', question)
     patch(id, () => ({ asking: true }))
-    const r = await postAsk(stepId, question, id)
+    const r = await postAsk(stepId, question, id, current.custom?.id)
     if (!live.current.has(id)) return
     patch(id, () => ({ asking: false }))
     if (r.error) return post(id, 'ai', r.answer, 'unsure')
@@ -240,6 +249,11 @@ export default function App() {
     const next = [...answers, { question: q.question, answer: option.label }]
     patch(id, () => ({ answers: next }))
     post(id, 'crew', `${q.question} ${option.label}.`)
+    // "Something else": the crew describes it and the AI writes steps for it.
+    if (option.stop && q.id === 'what') {
+      patch(id, () => ({ describing: true, writeError: undefined }))
+      return
+    }
     if (option.stop) {
       post(id, 'earth', `INTAKE\n${next.map(a => `${a.question} ${a.answer}`).join('\n')}\nOutside this protocol. Crew told to get help.`, 'unsure')
       patch(id, () => ({ phase: 'stopped' }))
@@ -250,6 +264,28 @@ export default function App() {
     post(id, 'earth', `INTAKE\n${next.map(a => `${a.question} ${a.answer}`).join('\n')}\nProtocol selected: tourniquet.`)
     patch(id, () => ({ phase: 'running', index: 0 }))
     say(id, `Earth has the intake. Messages take ${EARTH_ONE_WAY_MIN} minutes, so I'll work with you now. ${protocol.steps[0].say}`)
+  }
+
+  async function onDescribe(description: string) {
+    const id = current.id
+    patch(id, () => ({ writing: true, writeError: undefined }))
+    post(id, 'crew', `The injury: ${description}.`)
+    const r = await postCustomProtocol(description)
+    if (!live.current.has(id)) return
+    if (!r.protocol) return patch(id, () => ({ writing: false, writeError: r.error }))
+    const P = r.protocol
+    patch(id, () => ({ custom: P, label: description, total: P.steps.length, describing: false, writing: false, phase: 'running', index: 0 }))
+    post(
+      id,
+      'earth',
+      `INTAKE\n${answers.map(a => `${a.question} ${a.answer}`).join('\n')}\nCustom injury: ${description}\n${P.steps.length} steps written by the AI on Mars. Not reviewed.`,
+      'unsure',
+    )
+    say(id, `Earth has the intake. These steps were written by the AI and aren't reviewed, so they're for training only. ${P.steps[0].say}`)
+  }
+
+  function onDescribeBack() {
+    patch(current.id, c => ({ describing: false, writeError: undefined, answers: c.answers.slice(0, -1) }))
   }
 
   // Intake Back: drop the last answer and ask that question again.
@@ -263,8 +299,9 @@ export default function App() {
     unlockSpeech()
     const id = current.id
     const t = tally(id)
-    if (!protocol || t.busy || phase !== 'running') return
-    const step = protocol.steps[index]
+    if (!steps || t.busy || phase !== 'running') return
+    const P = steps
+    const step = P.steps[index]
 
     t.busy = true
     const reason = health?.mode === 'local' ? 'Looking at the photo. About 5 seconds on this laptop.' : 'Looking at the photo.'
@@ -272,7 +309,7 @@ export default function App() {
     post(id, 'crew', 'Check my work.')
     const image = camera.grabFrame()
     const r = image
-      ? await postCheck(step.id, image, id)
+      ? await postCheck(step.id, image, id, current.custom?.id)
       : { answer: 'cant_tell' as const, reason: 'Camera is not running. Allow the camera and reload.', ms: null, seen: '' }
     if (!live.current.has(id)) return
     // A pass keeps the button locked until the next step is up, so the same step can't be checked twice.
@@ -306,9 +343,9 @@ export default function App() {
       if (!live.current.has(id)) return
       t.busy = false
       patch(id, () => ({ busy: false, verdict: { kind: 'idle' } }))
-      if (index === protocol.steps.length - 1) return finish(id)
+      if (index === P.steps.length - 1) return finish(id, P)
       patch(id, () => ({ index: index + 1 }))
-      say(id, protocol.steps[index + 1].say)
+      say(id, P.steps[index + 1].say)
       return
     }
 
@@ -318,7 +355,7 @@ export default function App() {
       if (t.strikes[step.id] >= MAX_STRIKES) {
         patch(id, () => ({ phase: 'help', verdict: { kind: 'help', title: 'Get help', reason: r.reason } }))
         post(id, 'earth', `ALERT\nTwo failed checks on "${step.title}". Crew told to stop and get help.`, 'fix')
-        say(id, protocol.get_help)
+        say(id, P.get_help)
       } else {
         patch(id, () => ({ verdict: { kind: 'fix', title: 'Fix', reason: `${r.reason}${secs ? ` · AI ${secs}` : ''}` } }))
         say(id, step.fix)
@@ -327,18 +364,17 @@ export default function App() {
     }
 
     patch(id, () => ({ verdict: { kind: 'unsure', title: "Can't tell", reason: r.reason } }))
-    say(id, protocol.cant_tell)
+    say(id, P.cant_tell)
   }
 
-  function finish(id: string) {
-    if (!protocol) return
+  function finish(id: string, P: Protocol) {
     const at = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-    const n = protocol.steps.length
+    const n = P.steps.length
     const fixes = tally(id).fixes
-    const line = `Tourniquet on at ${at}. ${n} of ${n} checks passed, ${fixes} correction${fixes === 1 ? '' : 's'}.`
+    const line = `${P.custom ? 'Care finished' : 'Tourniquet on'} at ${at}. ${n} of ${n} checks passed, ${fixes} correction${fixes === 1 ? '' : 's'}.`
     post(id, 'earth', `HAND-OFF REPORT\n${line}\nRequesting Earth's plan for next care.`, 'pass')
     patch(id, () => ({ phase: 'done', summary: line }))
-    say(id, `${protocol.done.say} The full report reaches Earth in ${EARTH_ONE_WAY_MIN} minutes.`)
+    say(id, `${P.done.say} The full report reaches Earth in ${EARTH_ONE_WAY_MIN} minutes.`)
   }
 
   // Starts the case you're looking at over. Other injuries are left alone.
@@ -355,10 +391,10 @@ export default function App() {
     setFeedOpen(false)
   }
 
-  const step = protocol?.steps[index]
+  const step = steps?.steps[index]
   // The card's headline is always the step's instruction. Anything else the coach said last
   // (a correction, an answer, "can't see") sits under it instead of replacing it.
-  const note = step && caption && !caption.includes(step.say) && caption !== protocol?.steps[index - 1]?.pass ? caption : undefined
+  const note = step && caption && !caption.includes(step.say) && caption !== steps?.steps[index - 1]?.pass ? caption : undefined
   const stage =
     phase === 'start' || phase === 'intake'
       ? null
@@ -388,9 +424,10 @@ export default function App() {
 
           <VerdictBanner verdict={verdict} right={feedOpen ? 'right-[444px]' : 'right-[180px]'} />
 
-          {phase === 'running' && protocol && (
+          {phase === 'running' && steps && (
             <StepCard
-              steps={protocol.steps}
+              steps={steps.steps}
+              badge={current.custom ? 'AI-written · not reviewed' : undefined}
               index={index}
               note={note}
               noteTone={verdict.kind === 'fix' ? 'fix' : verdict.kind === 'unsure' ? 'unsure' : 'info'}
@@ -419,7 +456,11 @@ export default function App() {
             </>
           )}
 
-          {phase === 'intake' && protocol && (
+          {phase === 'intake' && current.describing && (
+            <DescribePage key={current.id} writing={current.writing} error={current.writeError} onSubmit={onDescribe} onBack={onDescribeBack} />
+          )}
+
+          {phase === 'intake' && !current.describing && protocol && (
             <IntakePage
               question={protocol.intake[intakeIndex].question}
               options={protocol.intake[intakeIndex].options}

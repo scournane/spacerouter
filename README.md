@@ -73,6 +73,8 @@ Then open a pull request on GitHub and merge it once the app still runs. Feature
 
 ## Status
 
+Custom injuries: picking "Something else" in intake asks the crew to describe the injury, and the AI writes 3 to 5 first-aid steps for it (no medicines or anything invasive), which the camera then checks like the tourniquet steps. Those steps are not reviewed by anyone medical, and the app says so on every step. They're saved in `logs/custom-protocols/`.
+
 Several injuries can run at once: a sidebar lists each one (where, who, which step, last message), **+** starts a new one at intake, and each keeps its own steps, checks and chat. Reset only restarts the one on screen.
 
 The app runs as one flow: a start page with a systems check (camera, network, cloud AI,

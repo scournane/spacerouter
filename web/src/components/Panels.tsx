@@ -268,6 +268,66 @@ export function BigButton({ className, variant = 'outline', ...props }: React.Co
   )
 }
 
+// Custom injury: the crew types it, and the AI writes steps for it (clearly labeled unreviewed).
+export function DescribePage({
+  writing,
+  error,
+  onSubmit,
+  onBack,
+}: {
+  writing: boolean
+  error?: string
+  onSubmit: (description: string) => void
+  onBack: () => void
+}) {
+  const [text, setText] = useState('')
+  const ready = text.trim().length >= 3 && !writing
+  return (
+    <div className="absolute inset-0 flex flex-col justify-center bg-black px-16">
+      <form
+        className="max-w-[860px]"
+        onSubmit={e => {
+          e.preventDefault()
+          if (ready) onSubmit(text.trim())
+        }}
+      >
+        <div className="flex items-center gap-4 text-muted-foreground">
+          <button type="button" onClick={onBack} disabled={writing} className="-ml-3 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40">
+            <ArrowLeft size={16} /> Back
+          </button>
+          <span className="label">Custom injury</span>
+        </div>
+        <label htmlFor="injury" className="mt-6 block text-[48px] leading-tight font-bold">
+          Describe the injury
+        </label>
+        <p className="mt-3 text-xl text-muted-foreground">Say what and where. The AI writes steps for it, and the camera checks each one.</p>
+        <input
+          id="injury"
+          autoFocus
+          autoComplete="off"
+          maxLength={200}
+          value={text}
+          disabled={writing}
+          onChange={e => setText(e.target.value)}
+          placeholder="e.g. burn on the back of the right hand"
+          className="mt-8 h-16 w-full rounded-full border-2 border-input bg-transparent px-7 text-2xl text-foreground transition-[border-color] placeholder:text-faint focus-visible:border-foreground focus-visible:outline-none disabled:opacity-60"
+        />
+        <div className="mt-6 flex items-center gap-5">
+          <BigButton type="submit" variant="primary" disabled={!ready} className="px-10 text-xl">
+            {writing ? <Loading02 size={24} className="animate-spin" /> : null}
+            {writing ? 'Writing the steps…' : 'Write the steps'}
+          </BigButton>
+          <span className="flex items-center gap-2 text-base text-unsure">
+            <AlertTriangle size={18} /> AI-written steps aren't reviewed by anyone medical. Training only.
+          </span>
+        </div>
+        {writing && <p className="mt-5 text-lg text-muted-foreground">This takes about 20 seconds on the laptop, less in the cloud.</p>}
+        {error && <p className="mt-5 text-xl text-fix">{error}</p>}
+      </form>
+    </div>
+  )
+}
+
 // The bottom card while treating: the plan (every step with its status), the instruction for
 // this step (it stays put), the coach's latest note under it, and the actions.
 export function StepCard({
@@ -280,7 +340,9 @@ export function StepCard({
   onStopSpeaking,
   children,
   right = 'right-6',
+  badge,
 }: {
+  badge?: string
   steps: Step[]
   index: number
   note?: string
@@ -308,6 +370,11 @@ export function StepCard({
             {s.title}
           </li>
         ))}
+        {badge && (
+          <li className="ml-auto flex items-center gap-1.5 rounded-full border border-unsure/50 px-3 py-1 text-sm font-medium text-unsure">
+            <AlertTriangle size={14} /> {badge}
+          </li>
+        )}
       </ol>
       <div className="mt-4 flex items-end gap-6">
         <div className="min-w-0 flex-1">

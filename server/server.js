@@ -4,7 +4,8 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { askStep, askQuestion, config, configProblem, cloudProblem } from './model.js';
+import { askStep, askQuestion, writeProtocol, config, configProblem, cloudProblem } from './model.js';
+import { randomUUID } from 'node:crypto';
 import { logCheck } from './log.js';
 import * as offline from './offline.js';
 
@@ -16,6 +17,36 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
 // Re-read on every request so protocol edits apply without a restart.
 const loadProtocol = async () => JSON.parse(await fs.readFile(PROTOCOL, 'utf8'));
+
+// Custom injuries: AI-written protocols, kept on disk so a restart doesn't strand a case.
+const CUSTOM = path.join(ROOT, 'logs', 'custom-protocols');
+const customs = new Map();
+async function protocolFor(protocolId) {
+  if (!protocolId) return loadProtocol();
+  if (!/^c-[\w-]+$/.test(protocolId)) return null;
+  if (!customs.has(protocolId)) {
+    try {
+      customs.set(protocolId, JSON.parse(await fs.readFile(path.join(CUSTOM, `${protocolId}.json`), 'utf8')));
+    } catch {
+      return null;
+    }
+  }
+  return customs.get(protocolId);
+}
+
+// POST /api/protocols {description} -> the new protocol (with its id), or 422 {error}.
+async function handleWrite(req, res) {
+  const description = String((await readBody(req)).description || '').trim().slice(0, 200);
+  if (!description) return send(res, 400, { error: 'Describe the injury first.' });
+  const r = await writeProtocol(description);
+  console.log(`[write] ${r.ms}ms ${r.mode || '-'} | ${description} -> ${r.error || `${r.protocol.steps.length} steps`}`);
+  if (r.error) return send(res, 422, { error: r.error });
+  const protocol = { ...r.protocol, id: `c-${randomUUID()}`, description, model: r.model, mode: r.mode };
+  customs.set(protocol.id, protocol);
+  await fs.mkdir(CUSTOM, { recursive: true });
+  await fs.writeFile(path.join(CUSTOM, `${protocol.id}.json`), JSON.stringify(protocol, null, 2)).catch(err => console.error('[write:save]', err.message));
+  send(res, 200, protocol);
+}
 
 function send(res, status, obj) {
   res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -31,8 +62,9 @@ async function readBody(req) {
 // API contract: POST /api/check {stepId, image: dataURL, runId}
 //   -> {check_id, step_id, answer: "yes"|"no"|"cant_tell", reason, seen, point: [x,y] 0-1 or null, ms, model}
 async function handleCheck(req, res) {
-  const { stepId, image, runId } = await readBody(req);
-  const protocol = await loadProtocol();
+  const { stepId, image, runId, protocolId } = await readBody(req);
+  const protocol = await protocolFor(protocolId);
+  if (!protocol) return send(res, 400, { error: `unknown protocol ${protocolId}` });
   const step = protocol.steps.find(s => s.id === stepId);
   if (!step) return send(res, 400, { error: `unknown step ${stepId}` });
   const b64 = String(image || '').replace(/^data:image\/\w+;base64,/, '');
@@ -45,7 +77,7 @@ async function handleCheck(req, res) {
     mode: r.mode, fell_back: r.fell_back,
   };
   console.log(`[check] ${step.id} -> ${r.answer} ${r.ms}ms ${r.mode}${r.fell_back ? ' (fell back)' : ''} | ${r.seen || r.reason}`);
-  await logCheck(ROOT, { ...out, run_id: runId || null, question: step.question }, b64)
+  await logCheck(ROOT, { ...out, run_id: runId || null, protocol_id: protocolId || null, question: step.question }, b64)
     .catch(err => console.error('[log]', err.message));
   send(res, 200, out);
 }
@@ -54,10 +86,11 @@ async function handleCheck(req, res) {
 //   -> {answer, grounded, error, ms, model, mode, fell_back}
 // grounded=false means the protocol didn't cover it (the fixed out-of-scope line) or it failed.
 async function handleAsk(req, res) {
-  const { stepId, question, runId } = await readBody(req);
+  const { stepId, question, runId, protocolId } = await readBody(req);
   const q = String(question || '').trim().slice(0, 300);
   if (!q) return send(res, 400, { error: 'no question' });
-  const protocol = await loadProtocol();
+  const protocol = await protocolFor(protocolId);
+  if (!protocol) return send(res, 400, { error: `unknown protocol ${protocolId}` });
   const step = protocol.steps.find(s => s.id === stepId) || null;
   const r = await askQuestion(protocol, step, q);
   console.log(`[ask] ${step?.id ?? 'done'} ${r.ms}ms ${r.mode}${r.fell_back ? ' (fell back)' : ''} run=${runId || '-'} | ${q} -> ${r.answer}`);
@@ -82,6 +115,7 @@ http.createServer(async (req, res) => {
   try {
     if (req.method === 'POST' && req.url === '/api/check') return await handleCheck(req, res);
     if (req.method === 'POST' && req.url === '/api/ask') return await handleAsk(req, res);
+    if (req.method === 'POST' && req.url === '/api/protocols') return await handleWrite(req, res);
     if (req.url === '/api/protocol') return send(res, 200, await loadProtocol());
     if (req.method === 'POST' && req.url === '/api/mars') {
       offline.setMars((await readBody(req)).on);

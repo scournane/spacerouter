@@ -10,6 +10,9 @@ export type Step = {
 }
 
 export type Protocol = {
+  id?: string // set on AI-written (custom) protocols
+  custom?: boolean // AI-written, not reviewed
+  description?: string // what the crew typed
   title: string
   review_status: string
   intake: { id: string; question: string; options: { label: string; stop?: boolean }[] }[]
