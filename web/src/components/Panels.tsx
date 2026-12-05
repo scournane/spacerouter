@@ -12,13 +12,13 @@ import {
   Loading02,
   RefreshCcw01,
   Send01,
-  Signal01,
   StopCircle,
   VolumeMax,
   Wifi,
   XCircle,
 } from '@untitledui/icons'
 import { TourniquetClock } from '@/components/Overlay'
+import { RouteIsland } from '@/components/RouteIsland'
 import { cn } from '@/lib/utils'
 import { EARTH_ONE_WAY_MS } from '@/lib/earth'
 import type { FeedItem, Health, RunCheck, Step, Verdict } from '@/types'
@@ -32,7 +32,6 @@ export function TopBar({
   onToggleMars: () => void
   onReset: () => void
 }) {
-  const local = health?.mode === 'local'
   // Reset wipes the case on screen, so it takes a second tap (no dialog to dismiss mid-task).
   const [confirming, setConfirming] = useState(false)
   useEffect(() => {
@@ -44,16 +43,7 @@ export function TopBar({
     <header className="flex items-center gap-6 border-b px-6 py-3">
       <span className="mr-auto text-xl font-semibold">Flight Surgeon</span>
 
-      <button
-        type="button"
-        onClick={onToggleMars}
-        title={local ? 'Checks run on this laptop. Press M to switch.' : 'Checks run in the cloud. Press M to simulate losing the link.'}
-        className="flex items-center gap-2 rounded-full border border-border px-3.5 py-1.5 text-sm font-medium transition-colors hover:bg-accent"
-      >
-        <span className={cn('size-2 rounded-full', local ? 'bg-unsure' : 'bg-pass')} />
-        {local ? <CpuChip01 size={16} /> : <Signal01 size={16} />}
-        {local ? 'Mars mode · on this laptop' : 'Cloud AI'}
-      </button>
+      <RouteIsland health={health} onToggleMars={onToggleMars} />
       <button
         type="button"
         onClick={() => {
@@ -63,7 +53,7 @@ export function TopBar({
         }}
         className={cn(
           'flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors',
-          confirming ? 'bg-fix text-white' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+          confirming ? 'bg-fix text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
         )}
       >
         <RefreshCcw01 size={16} /> {confirming ? 'Tap again to restart this injury' : 'Restart'}
@@ -99,7 +89,7 @@ export function StartPage({
   onStart: () => void
 }) {
   return (
-    <div className="absolute inset-0 grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-center gap-16 bg-black px-16">
+    <div className="absolute inset-0 grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-center gap-16 bg-background px-16">
       <div className="max-w-[620px]">
         <div className="text-[64px] leading-none font-bold tracking-tight">Flight Surgeon</div>
         <p className="mt-6 text-2xl leading-snug">
@@ -121,7 +111,7 @@ export function StartPage({
             const waiting = i >= shown
             return (
               <li key={r.label} className="relative pb-7 pl-9">
-                <span className="absolute -left-[12px] top-0.5 bg-black">
+                <span className="absolute -left-[12px] top-0.5 bg-background">
                   {waiting ? <Circle size={22} className="text-faint" /> : <StatusIcon state={r.state} />}
                 </span>
                 <div className={cn('label flex items-center gap-2 text-lg', waiting && 'text-faint')}>
@@ -163,7 +153,7 @@ export function IntakePage({
   onBack?: () => void
 }) {
   return (
-    <div className="absolute inset-0 flex flex-col justify-center bg-black px-16">
+    <div className="absolute inset-0 flex flex-col justify-center bg-background px-16">
       <div className="max-w-[860px]">
         <div className="flex items-center gap-4 text-muted-foreground">
           {index > 0 && onBack && (
@@ -206,7 +196,7 @@ export function IntakePage({
 // right: pulls the card in beside the chat panel while it's open, so Check stays reachable.
 export function ActionCard({ label, text, children, right = 'right-6' }: { label: string; text: string; children?: React.ReactNode; right?: string }) {
   return (
-    <div className={cn('absolute bottom-6 left-6 flex items-center gap-6 rounded-(--radius) border border-border bg-black/85 px-7 py-5 transition-[right] duration-300 ease-(--ease-out-strong) motion-reduce:transition-none', right)}>
+    <div className={cn('absolute bottom-6 left-6 flex items-center gap-6 rounded-(--radius) border border-border bg-background px-7 py-5 transition-[right] duration-300 ease-(--ease-out-strong) motion-reduce:transition-none', right)}>
       <div className="min-w-0 flex-1">
         <div className="label text-muted-foreground">{label}</div>
         <div key={text} className="animate-in fade-in mt-1 text-3xl leading-tight font-medium duration-300">
@@ -224,7 +214,7 @@ export function BigButton({ className, variant = 'outline', ...props }: React.Co
     <button
       type="button"
       className={cn(
-        'flex h-16 shrink-0 items-center gap-3 rounded-full px-8 text-xl font-semibold transition-[background-color,scale,opacity] duration-150 ease-(--ease-out-strong) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground active:scale-[0.97] disabled:active:scale-100 motion-reduce:transition-none',
+        'flex h-16 shrink-0 items-center gap-3 rounded-full px-8 text-xl font-semibold whitespace-nowrap transition-[background-color,scale,opacity] duration-150 ease-(--ease-out-strong) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground active:scale-[0.97] disabled:active:scale-100 motion-reduce:transition-none',
         variant === 'primary'
           ? 'bg-foreground text-background hover:opacity-90 disabled:bg-accent disabled:text-faint'
           : 'border-2 border-input hover:border-foreground hover:bg-foreground/5 disabled:border-border disabled:text-faint',
@@ -235,9 +225,84 @@ export function BigButton({ className, variant = 'outline', ...props }: React.Co
   )
 }
 
-// The bottom card while treating: what to do now. The step title with a thin bar for how far
-// along you are (one segment per step, any number of steps), the instruction, and the actions.
-// After a fix or a can't-tell, the correction takes the instruction's place in its status color.
+// Custom injury: the crew types it, and the AI writes steps for it (clearly labeled unreviewed).
+export function DescribePage({
+  writing,
+  error,
+  onSubmit,
+  onBack,
+}: {
+  writing: boolean
+  error?: string
+  onSubmit: (description: string) => void
+  onBack: () => void
+}) {
+  const [text, setText] = useState('')
+  const ready = text.trim().length >= 3 && !writing
+  return (
+    <div className="absolute inset-0 flex flex-col justify-center bg-background px-16">
+      <form
+        className="max-w-[860px]"
+        onSubmit={e => {
+          e.preventDefault()
+          if (ready) onSubmit(text.trim())
+        }}
+      >
+        <div className="flex items-center gap-4 text-muted-foreground">
+          <button type="button" onClick={onBack} disabled={writing} className="-ml-3 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40">
+            <ArrowLeft size={16} /> Back
+          </button>
+          <span className="label">Custom injury</span>
+        </div>
+        <label htmlFor="injury" className="mt-6 block text-[48px] leading-tight font-bold">
+          Describe the injury
+        </label>
+        <p className="mt-3 text-xl text-muted-foreground">Say what and where. The AI writes steps for it, and the camera checks each one.</p>
+        <input
+          id="injury"
+          autoFocus
+          autoComplete="off"
+          maxLength={200}
+          value={text}
+          disabled={writing}
+          onChange={e => setText(e.target.value)}
+          placeholder="e.g. burn on the back of the right hand"
+          className="mt-8 h-16 w-full rounded-full border-2 border-input bg-transparent px-7 text-2xl text-foreground transition-[border-color] placeholder:text-faint focus-visible:border-foreground focus-visible:outline-none disabled:opacity-60"
+        />
+        <div className="mt-6 flex items-center gap-5">
+          <BigButton type="submit" variant="primary" disabled={!ready} className="px-10 text-xl">
+            {writing ? <Loading02 size={24} className="animate-spin" /> : null}
+            {writing ? 'Writing the steps…' : 'Write the steps'}
+          </BigButton>
+          <span className="flex items-center gap-2 text-base text-unsure">
+            <AlertTriangle size={18} /> AI-written steps aren't reviewed by anyone medical. Training only.
+          </span>
+        </div>
+        {writing && <p className="mt-5 text-lg text-muted-foreground">This takes about 20 seconds on the laptop, less in the cloud.</p>}
+        {error && <p className="mt-5 text-xl text-fix">{error}</p>}
+      </form>
+    </div>
+  )
+}
+
+// A quiet text button for the choices beside the main one: Repeat, and moving on without the AI.
+export function TextButton({ className, ...props }: React.ComponentProps<'button'>) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        'flex h-16 shrink-0 items-center gap-2 rounded-full px-5 text-lg font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+// The bottom card while treating: what to do now. The step title and how far along you are (any
+// number of steps), the instruction, and the actions together. After a fix or a can't-tell, the
+// correction takes the instruction's place in its status color. The buttons wrap under the
+// instruction when the card is narrow.
 export function StepCard({
   steps,
   index,
@@ -248,7 +313,9 @@ export function StepCard({
   onStopSpeaking,
   children,
   right = 'right-6',
+  badge,
 }: {
+  badge?: string
   steps: Step[]
   index: number
   correction?: string
@@ -262,42 +329,35 @@ export function StepCard({
   const step = steps[index]
   const headline = correction ?? step?.say
   return (
-    <div className={cn('@container absolute bottom-6 left-6 rounded-[24px] border border-border bg-background px-7 pt-5 pb-6 transition-[right] duration-300 ease-(--ease-out-strong) motion-reduce:transition-none', right)}>
-      <div className="flex items-center gap-6">
-        <div key={step?.id} className="animate-in fade-in label min-w-0 truncate text-lg text-muted-foreground duration-300">
+    <div className={cn('absolute bottom-6 left-6 rounded-[24px] border border-border bg-background px-7 pt-5 pb-6 transition-[right] duration-300 ease-(--ease-out-strong) motion-reduce:transition-none', right)}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-lg">
+        <span key={step?.id} className="animate-in fade-in font-medium text-muted-foreground duration-300">
           {step?.title}
-        </div>
-        <ol className="ml-auto flex w-40 shrink-0 gap-1" aria-label={`Step ${index + 1} of ${steps.length}`}>
-          {steps.map((s, i) => (
-            <li
-              key={s.id}
-              aria-current={i === index ? 'step' : undefined}
-              className={cn('h-1 flex-1 rounded-full transition-colors duration-500', i < index ? 'bg-pass' : i === index ? 'bg-foreground' : 'bg-accent')}
-            >
-              <span className="sr-only">{s.title}</span>
-            </li>
-          ))}
-        </ol>
+        </span>
+        <span className="text-faint tabular-nums">
+          Step {index + 1} of {steps.length}
+        </span>
+        {badge && (
+          <span className="ml-auto flex items-center gap-1.5 rounded-full border border-unsure/50 px-3 py-1 text-sm font-medium text-unsure">
+            <AlertTriangle size={14} /> {badge}
+          </span>
+        )}
       </div>
-      <div className="mt-2 flex flex-col gap-4 @5xl:flex-row @5xl:items-center @5xl:gap-8">
+      <div className="mt-3 flex flex-wrap items-end justify-end gap-x-6 gap-y-4">
         <div
           key={headline}
           className={cn(
-            'animate-in fade-in min-w-0 flex-1 text-3xl leading-tight font-semibold text-pretty duration-300',
+            'animate-in fade-in min-w-[min(100%,480px)] flex-[1_1_480px] text-3xl leading-tight font-semibold text-pretty duration-300',
             correction && (correctionTone === 'fix' ? 'text-fix' : 'text-unsure'),
           )}
         >
           {headline}
         </div>
-        <div className="flex shrink-0 items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={speaking ? onStopSpeaking : onRepeat}
-            className="flex h-16 shrink-0 items-center gap-2 rounded-full px-5 text-lg font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
+        <div className="flex shrink-0 items-center gap-2">
+          <TextButton onClick={speaking ? onStopSpeaking : onRepeat}>
             {speaking ? <StopCircle size={22} /> : <VolumeMax size={22} />}
             {speaking ? 'Stop' : 'Repeat'}
-          </button>
+          </TextButton>
           {children}
         </div>
       </div>
@@ -313,7 +373,7 @@ export function FramingGuide({ show, right }: { show?: string; right: string }) 
       className="pointer-events-none absolute top-[14%] bottom-[38%] left-[10%] rounded-[28px] border-2 border-dashed border-white/55 transition-[right] duration-300 ease-(--ease-out-strong)"
       style={{ right }}
     >
-      <span className="absolute -top-4 left-1/2 -translate-x-1/2 rounded-full bg-background/90 px-4 py-1.5 text-base font-medium whitespace-nowrap backdrop-blur">
+      <span className="absolute -top-4 left-1/2 -translate-x-1/2 rounded-full bg-background px-4 py-1.5 text-base font-medium whitespace-nowrap">
         Show {show}
       </span>
     </div>
@@ -321,48 +381,26 @@ export function FramingGuide({ show, right }: { show?: string; right: string }) 
 }
 
 const VERDICT_STYLE = {
-  pass: { box: 'bg-pass text-white', icon: CheckCircle },
-  fix: { box: 'bg-fix text-white', icon: XCircle },
-  unsure: { box: 'bg-unsure text-black', icon: HelpCircle },
-  help: { box: 'bg-fix text-white', icon: AlertTriangle },
+  pass: { box: 'bg-pass text-foreground', icon: CheckCircle },
+  fix: { box: 'bg-fix text-foreground', icon: XCircle },
+  unsure: { box: 'bg-unsure text-background', icon: HelpCircle },
+  help: { box: 'bg-fix text-foreground', icon: AlertTriangle },
 } as const
 
-// How long a fix or can't-tell keeps its reason up before the banner shrinks to the verdict word.
-const BRIEF_MS = 6000
-
-// The verdict, once: the word and the model's one short reason. While checking, the Check button
-// shows the spinner instead. A fix or can't-tell shrinks to just the word once the correction is
-// under way; a pass clears when the next step starts.
+// The verdict, once: the word and the model's one short reason, until the next check or step.
+// While checking, the Check button shows the spinner instead.
 // right: keeps the banner clear of the chat button, or of the chat panel when it's open.
 // top: moves the banner under the tourniquet timer once that is showing.
 export function VerdictBanner({ verdict, right = 'right-[104px]', top = 'top-6' }: { verdict: Verdict; right?: string; top?: string }) {
-  const [briefFor, setBriefFor] = useState<Verdict | null>(null)
-  useEffect(() => {
-    if (verdict.kind !== 'fix' && verdict.kind !== 'unsure') return
-    const t = setTimeout(() => setBriefFor(verdict), BRIEF_MS)
-    return () => clearTimeout(t)
-  }, [verdict])
   if (!(verdict.kind in VERDICT_STYLE)) return null
   const { box, icon: Icon } = VERDICT_STYLE[verdict.kind as keyof typeof VERDICT_STYLE]
-  const brief = briefFor === verdict
   return (
     <div className={cn('pointer-events-none absolute left-6 transition-[right,top] duration-300 ease-(--ease-out-strong)', top, right)}>
-      <div className={cn('animate-in fade-in slide-in-from-top-2 flex w-fit max-w-full items-center gap-4 rounded-(--radius) px-5 py-3.5 duration-300', box)}>
-        <Icon size={32} className="shrink-0" />
+      <div className={cn('animate-in fade-in slide-in-from-top-2 flex w-fit max-w-full items-center gap-5 rounded-(--radius) px-6 py-4 duration-300', box)}>
+        <Icon size={44} className="shrink-0" />
         <div className="min-w-0">
-          <div className="text-3xl leading-none font-bold tracking-[0.02em] uppercase">{verdict.title}</div>
-          {verdict.reason && (
-            <div
-              className={cn(
-                'grid transition-[grid-template-rows,max-width,opacity] duration-500 ease-(--ease-out-strong)',
-                brief ? 'max-w-0 grid-rows-[0fr] opacity-0 duration-200' : 'max-w-[44rem] grid-rows-[1fr]',
-              )}
-            >
-              <div className="overflow-hidden text-xl leading-snug">
-                <div className="pt-1.5">{verdict.reason}</div>
-              </div>
-            </div>
-          )}
+          <div className="text-5xl leading-none font-bold">{verdict.title}</div>
+          {verdict.reason && <div className="mt-2 line-clamp-2 max-w-[44rem] text-xl leading-snug">{verdict.reason}</div>}
         </div>
       </div>
     </div>
@@ -386,7 +424,7 @@ export function Handoff({
 }) {
   const now = Date.now()
   return (
-    <div className="absolute inset-0 grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-8 overflow-y-auto bg-black/95 p-8">
+    <div className="absolute inset-0 grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-8 overflow-y-auto bg-background p-8">
       <div>
         <div className="flex items-center gap-4">
           <CheckVerified01 size={52} className="text-pass" />
@@ -401,7 +439,7 @@ export function Handoff({
             const left = p.at + EARTH_ONE_WAY_MS - now
             return (
               <li key={p.id} className="relative pb-4 pl-6">
-                <Send01 size={18} className="absolute top-0.5 -left-2.5 bg-black text-muted-foreground" />
+                <span className="absolute top-2 -left-[4.5px] size-2 rounded-full bg-muted-foreground" />
                 <div className="text-lg">{p.title ?? p.text}{p.verdict ? ` · ${p.verdict}` : ''}</div>
                 <div className="text-sm text-muted-foreground tabular-nums">
                   Mars {hhmmss(p.at)} · {left > 0 ? `reaches Earth in ${Math.ceil(left / 60_000)} min` : 'received on Earth'}
@@ -412,7 +450,8 @@ export function Handoff({
         </ol>
       </div>
 
-      <div>
+      {/* Starts below the Chat button in the top right corner. */}
+      <div className="pt-14">
         <div className="label text-muted-foreground">Training record</div>
         <div className="mt-3 grid grid-cols-2 gap-3">
           {checks.map((c, i) => (

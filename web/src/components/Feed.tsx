@@ -16,22 +16,6 @@ const TONE_ICON = { info: Send01, pass: CheckCircle, fix: XCircle, unsure: HelpC
 const TONE_COLOR = { info: 'text-foreground', pass: 'text-pass', fix: 'text-fix', unsure: 'text-unsure' } as const
 const SWEEP_MS = 1800
 
-// Types out the newest Earth update so the feed reads as the agent writing it live.
-function Typed({ text, live }: { text: string; live: boolean }) {
-  const [n, setN] = useState(live ? 0 : text.length)
-  useEffect(() => {
-    if (n >= text.length) return
-    const t = setTimeout(() => setN(c => Math.min(text.length, c + 2)), 18)
-    return () => clearTimeout(t)
-  }, [n, text])
-  return (
-    <>
-      {text.slice(0, n)}
-      {n < text.length && <span className="ml-0.5 inline-block h-[1em] w-[0.45em] translate-y-[0.15em] bg-foreground/70" />}
-    </>
-  )
-}
-
 // The photo sent to Earth, mirrored and cropped to 16:9 like the live camera, with a ring where the AI looked.
 function Shot({ src, spot, tone }: { src: string; spot: Spot; tone: FeedItem['tone'] }) {
   const [size, setSize] = useState<[number, number]>([16, 9])
@@ -77,7 +61,7 @@ function Transmit({ progress }: { progress: number }) {
 
 // An update sent to Earth: transmission status, then title and verdict, photo, one detail sentence, and
 // metadata only where it adds something (checks have none).
-function Uplink({ item, now, live }: { item: FeedItem; now: number; live: boolean }) {
+function Uplink({ item, now }: { item: FeedItem; now: number }) {
   const Icon = TONE_ICON[item.tone]
   const progress = Math.min(1, (now - item.at) / EARTH_ONE_WAY_MS)
   const left = item.at + EARTH_ONE_WAY_MS - now
@@ -108,7 +92,7 @@ function Uplink({ item, now, live }: { item: FeedItem; now: number; live: boolea
       {item.image && <Shot src={item.image} spot={item} tone={item.tone} />}
       {item.text && (
         <p className="mt-2 text-[15px] leading-relaxed">
-          <Typed text={item.text} live={live} />
+          {item.text}
         </p>
       )}
       {item.meta && <div className="mt-1 text-sm text-muted-foreground tabular-nums">{item.meta}</div>}
@@ -122,7 +106,7 @@ export function ChatButton({ count, onClick }: { count: number; onClick: () => v
       type="button"
       onClick={onClick}
       aria-label="Open the chat with Earth and the coach"
-      className="absolute top-6 right-6 flex h-12 items-center gap-2 rounded-full border border-border bg-background/85 pr-2 pl-4 text-base font-medium shadow-lg backdrop-blur transition-[scale,background-color] duration-150 ease-(--ease-out-strong) hover:bg-accent active:scale-[0.96]"
+      className="absolute top-6 right-6 flex h-12 items-center gap-2 rounded-full border border-border bg-background pr-2 pl-4 text-base font-medium transition-[scale,background-color] duration-150 ease-(--ease-out-strong) hover:bg-accent active:scale-[0.96]"
     >
       <MessageChatSquare size={20} />
       Chat
@@ -255,7 +239,7 @@ function Composer({ onSend, sending }: { onSend: (text: string) => void; sending
             aria-pressed={mic === 'recording'}
             aria-label={mic === 'recording' ? 'Stop and transcribe' : 'Talk instead of typing'}
             title="Dictate"
-            className={cn(ghost, mic === 'recording' && 'animate-pulse bg-foreground text-background hover:bg-foreground hover:text-background')}
+            className={cn(ghost, mic === 'recording' && 'bg-foreground text-background hover:bg-foreground hover:text-background')}
           >
             {mic === 'recording' ? <StopCircle size={20} /> : <Microphone01 size={20} />}
           </button>
@@ -272,7 +256,7 @@ function Composer({ onSend, sending }: { onSend: (text: string) => void; sending
             aria-pressed={voice !== 'off'}
             aria-label={voice !== 'off' ? 'Turn voice mode off' : 'Voice mode: just talk, no buttons'}
             title={voice !== 'off' ? 'End voice mode' : 'Voice mode'}
-            className={cn(circle, voice !== 'off' && 'ring-2 ring-foreground/30 ring-offset-2 ring-offset-muted', voice === 'hearing' && 'animate-pulse')}
+            className={cn(circle, voice !== 'off' && 'ring-2 ring-foreground/30 ring-offset-2 ring-offset-muted')}
           >
             {voice !== 'off' ? <XClose size={20} /> : <Recording02 size={20} />}
           </button>
@@ -342,14 +326,13 @@ export function Feed({
     if (open && el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
   }, [items.length, open, sending])
 
-  const lastEarth = [...items].reverse().find(i => i.kind === 'earth')?.id
   // Only the latest step instruction keeps View details; older ones are just text.
   const lastStep = details ? [...items].reverse().find(i => i.kind === 'ai' && i.stepId)?.id : undefined
 
   return (
     <aside
       className={cn(
-        'absolute inset-y-0 right-0 z-20 flex w-[420px] flex-col border-l border-border bg-background/95 backdrop-blur-xl transition-transform duration-300 ease-(--ease-out-strong)',
+        'absolute inset-y-0 right-0 z-20 flex w-[420px] flex-col border-l border-border bg-background transition-transform duration-300 ease-(--ease-out-strong)',
         open ? 'translate-x-0' : 'pointer-events-none translate-x-full',
       )}
       aria-hidden={!open}
@@ -372,7 +355,7 @@ export function Feed({
       <div ref={list} className="flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-4 pb-4">
         {items.map(item =>
           item.kind === 'earth' ? (
-            <Uplink key={item.id} item={item} now={now} live={item.id === lastEarth} />
+            <Uplink key={item.id} item={item} now={now} />
           ) : (
             <div
               key={item.id}
@@ -392,7 +375,7 @@ export function Feed({
         )}
         {sending && (
           <div className="animate-in fade-in w-fit rounded-[20px] rounded-bl-md bg-muted px-4 py-2.5 text-[15px] text-muted-foreground duration-300" role="status">
-            <span className="animate-pulse">Thinking…</span>
+            Getting the answer…
           </div>
         )}
       </div>

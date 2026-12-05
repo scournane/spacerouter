@@ -11,9 +11,12 @@ export type CaseSummary = {
   index: number
   answers: { question: string; answer: string }[]
   feed: FeedItem[]
+  label?: string // a custom injury, as the crew typed it
+  total?: number // steps in this case's protocol
 }
 
 function title(c: CaseSummary, protocol: Protocol | null) {
+  if (c.label) return c.label.charAt(0).toUpperCase() + c.label.slice(1)
   const answer = (id: string) => {
     const q = protocol?.intake.find(i => i.id === id)?.question
     return c.answers.find(a => a.question === q)?.answer
@@ -25,7 +28,7 @@ function title(c: CaseSummary, protocol: Protocol | null) {
 }
 
 function status(c: CaseSummary, protocol: Protocol | null) {
-  const n = protocol?.steps.length ?? 0
+  const n = c.total ?? protocol?.steps.length ?? 0
   switch (c.phase) {
     case 'start':
       return 'Systems check'

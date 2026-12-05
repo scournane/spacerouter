@@ -29,7 +29,7 @@ export function TourniquetClock({ since, label, className }: { since: number; la
     return () => clearInterval(timer)
   }, [])
   return (
-    <span className={cn('label inline-flex items-center gap-2 rounded-(--radius) border border-foreground bg-black/85 px-3 py-1.5 text-xl tabular-nums', className)}>
+    <span className={cn('label inline-flex items-center gap-2 rounded-(--radius) border border-foreground bg-background px-3 py-1.5 text-xl tabular-nums', className)}>
       <Clock size={20} /> {label} {mmss(now - since)}
     </span>
   )
@@ -150,7 +150,7 @@ export function Overlay({
           <span className="absolute -top-2 -right-2 size-5 border-t-2 border-r-2 border-foreground" />
           <span className="absolute -bottom-2 -left-2 size-5 border-b-2 border-l-2 border-foreground" />
           <span className="absolute -right-2 -bottom-2 size-5 border-r-2 border-b-2 border-foreground" />
-          <span className="label absolute bottom-full left-0 mb-3 bg-black/70 px-1.5 text-base whitespace-nowrap">{words[t]}</span>
+          <span className="label absolute bottom-full left-0 mb-3 bg-background/80 px-1.5 text-base whitespace-nowrap">{words[t]}</span>
         </div>
       ))}
       {ring && onScreen([ring.x, ring.y]) && (
@@ -161,7 +161,7 @@ export function Overlay({
       )}
       <div
         ref={hint}
-        className="label absolute top-6 left-1/2 -translate-x-1/2 rounded-(--radius) border border-foreground bg-black/85 px-4 py-2 text-xl whitespace-nowrap"
+        className="label absolute top-6 left-1/2 -translate-x-1/2 rounded-(--radius) border border-foreground bg-background px-4 py-2 text-xl whitespace-nowrap"
         style={{ display: 'none' }}
       >
         {words.frame_hint}

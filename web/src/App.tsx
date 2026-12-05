@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera01, Loading02 } from '@untitledui/icons'
+import { ArrowRight, Camera01, Loading02 } from '@untitledui/icons'
 import { CaseList, type CaseSummary } from '@/components/Cases'
 import { ChatButton, Feed } from '@/components/Feed'
 import { Overlay } from '@/components/Overlay'
@@ -7,18 +7,20 @@ import {
   ActionCard,
   BigButton,
   CONNECT_ICONS,
+  DescribePage,
   FramingGuide,
   Handoff,
   IntakePage,
   StartPage,
   StepCard,
+  TextButton,
   TopBar,
   VerdictBanner,
   type CheckState,
 } from '@/components/Panels'
 import { useCamera } from '@/hooks/useCamera'
-import { getHealth, getProtocol, postAsk, postCheck, setMars } from '@/lib/api'
-import { EARTH_ONE_WAY_MIN } from '@/lib/earth'
+import { getHealth, getProtocol, postAsk, postCheck, postCustomProtocol, setMars } from '@/lib/api'
+import { routeReceived, routeSent, routeUplink } from '@/lib/route'
 import { onSpeakingChange, speak, stopSpeech, unlockSpeech } from '@/lib/speech'
 import { findBlobs, sampleVideo, snapToBlob } from '@/lib/track'
 import type { FeedItem, Health, Phase, Protocol, RunCheck, Spot, Tone, Verdict } from '@/types'
@@ -52,6 +54,10 @@ type Case = CaseSummary & {
   asking: boolean
   // When this injury's tourniquet check passed; drives its timer on the camera.
   appliedAt: number | null
+  custom?: Protocol // AI-written steps for a custom injury (not reviewed)
+  describing: boolean // on the "Describe the injury" page
+  writing: boolean // waiting for the AI to write the steps
+  writeError?: string
 }
 
 function newCase(number: number, phase: Phase = 'start', feed: FeedItem[] = []): Case {
@@ -71,6 +77,8 @@ function newCase(number: number, phase: Phase = 'start', feed: FeedItem[] = []):
     intakeIndex: 0,
     asking: false,
     appliedAt: null,
+    describing: false,
+    writing: false,
   }
 }
 
@@ -92,12 +100,14 @@ export default function App() {
   // while you're on another case are still posted to their own case, just not spoken.
   const active = useRef(activeId)
   const live = useRef(new Set([activeId]))
-  const tallies = useRef<Record<string, { strikes: Record<string, number>; fixes: number; busy: boolean; appliedAt: number | null }>>({})
-  const tally = (id: string) => (tallies.current[id] ??= { strikes: {}, fixes: 0, busy: false, appliedAt: null })
+  const tallies = useRef<Record<string, { strikes: Record<string, number>; fixes: number; overrides: number; busy: boolean; appliedAt: number | null }>>({})
+  const tally = (id: string) => (tallies.current[id] ??= { strikes: {}, fixes: 0, overrides: 0, busy: false, appliedAt: null })
   const feedId = useRef(0)
 
   const current = cases.find(c => c.id === activeId) ?? cases[0]
   const { phase, index, verdict, caption, busy, checks, summary, feed, intakeIndex, answers, asking, appliedAt } = current
+  // The steps this case follows: its AI-written ones for a custom injury, else the reviewed protocol.
+  const proto = current.custom ?? protocol
 
   function patch(id: string, fn: (c: Case) => Partial<Case>) {
     setCases(list => list.map(c => (c.id === id ? { ...c, ...fn(c) } : c)))
@@ -163,6 +173,7 @@ export default function App() {
   function uplink(id: string, u: Pick<FeedItem, 'title' | 'verdict' | 'text' | 'meta' | 'image' | 'point' | 'box'> & { tone?: Tone }) {
     const item: FeedItem = { tone: 'info', ...u, id: ++feedId.current, kind: 'earth', at: Date.now() }
     patch(id, c => ({ feed: [...c.feed, item] }))
+    routeUplink()
   }
 
   // stepId puts a View details button under the message for that step's 3D how-to.
@@ -202,11 +213,11 @@ export default function App() {
   async function onAsk(question: string) {
     unlockSpeech()
     const id = current.id
-    if (!protocol || asking) return
-    const stepId = phase === 'done' ? null : (protocol.steps[index]?.id ?? null)
+    if (!proto || asking) return
+    const stepId = phase === 'done' ? null : (proto.steps[index]?.id ?? null)
     post(id, 'crew', question)
     patch(id, () => ({ asking: true }))
-    const r = await postAsk(stepId, question, id)
+    const r = await postAsk(stepId, question, id, current.custom?.id)
     if (!live.current.has(id)) return
     patch(id, () => ({ asking: false }))
     if (r.error) return post(id, 'ai', r.answer, 'unsure')
@@ -249,7 +260,7 @@ export default function App() {
       state: localRow,
       detail: localRow === 'ok' ? `Ready · ${health?.local_model}` : localRow === 'checking' ? 'Loading…' : 'Not running',
     },
-    { icon: CONNECT_ICONS.earth, label: 'Earth link', state: 'ok' as CheckState, detail: `Connected · ${EARTH_ONE_WAY_MIN} min each way` },
+    { icon: CONNECT_ICONS.earth, label: 'Earth link', state: 'ok' as CheckState, detail: 'Connected' },
   ]
   const settled = shownRows >= rows.length && rows.every(r => r.state !== 'checking')
   const aiReady = cloudRow === 'ok' || localRow === 'ok'
@@ -271,6 +282,11 @@ export default function App() {
     const q = protocol.intake[intakeIndex]
     const next = [...answers, { question: q.question, answer: option.label }]
     patch(id, () => ({ answers: next }))
+    // "Something else": the crew describes it and the AI writes steps for it.
+    if (option.stop && q.id === 'what') {
+      patch(id, () => ({ describing: true, writeError: undefined }))
+      return
+    }
     if (option.stop) {
       uplink(id, { title: 'Intake', verdict: 'Get help', text: intakeLine(next), meta: 'Outside this protocol', tone: 'unsure' })
       patch(id, () => ({ phase: 'stopped' }))
@@ -284,6 +300,29 @@ export default function App() {
     say(id, protocol.steps[0].say, protocol.steps[0].id)
   }
 
+  async function onDescribe(description: string) {
+    const id = current.id
+    patch(id, () => ({ writing: true, writeError: undefined }))
+    const r = await postCustomProtocol(description)
+    if (!live.current.has(id)) return
+    if (!r.protocol) return patch(id, () => ({ writing: false, writeError: r.error }))
+    const P = r.protocol
+    patch(id, () => ({ custom: P, label: description, total: P.steps.length, describing: false, writing: false, phase: 'running', index: 0 }))
+    uplink(id, {
+      title: 'Intake',
+      verdict: 'Custom injury',
+      text: `${intakeLine(answers)} ${description}.`,
+      meta: `${P.steps.length} steps written by the AI on Mars · not reviewed`,
+      tone: 'unsure',
+    })
+    post(id, 'ai', P.earth.intake)
+    say(id, `These steps were written by the AI and aren't reviewed, so they're for training only. ${P.steps[0].say}`)
+  }
+
+  function onDescribeBack() {
+    patch(current.id, c => ({ describing: false, writeError: undefined, answers: c.answers.slice(0, -1) }))
+  }
+
   // Intake Back: drop the last answer and ask that question again.
   function onIntakeBack() {
     const id = current.id
@@ -295,18 +334,23 @@ export default function App() {
     unlockSpeech()
     const id = current.id
     const t = tally(id)
-    if (!protocol || t.busy || phase !== 'running') return
-    const step = protocol.steps[index]
+    if (!proto || t.busy || phase !== 'running') return
+    const P = proto
+    const step = P.steps[index]
 
     t.busy = true
     patch(id, () => ({ busy: true, verdict: { kind: 'checking' } }))
     const image = camera.grabFrame()
     // The red tape in the same frame, to correct the AI's ring on the Assess step.
     const sample = camera.videoRef.current && sampleVideo(camera.videoRef.current, document.createElement('canvas'))
-    const wounds = sample ? findBlobs(sample.data, sample.w, sample.h, protocol.setup.colors.wound) : []
+    // (A custom injury has no red tape to find.)
+    const wounds = sample && !P.custom ? findBlobs(sample.data, sample.w, sample.h, P.setup.colors.wound) : []
+    const routeId = crypto.randomUUID()
+    if (image) routeSent(routeId)
     const r = image
-      ? await postCheck(step.id, image, id)
+      ? await postCheck(step.id, image, id, P.custom ? P.id : undefined)
       : { answer: 'cant_tell' as const, reason: 'Camera is not running. Allow the camera and reload.', ms: null, seen: '' }
+    if (image) routeReceived(routeId, r)
     if (!live.current.has(id)) return
     // A pass keeps the button locked until the next step is up, so the same step can't be checked twice.
     if (r.answer !== 'yes') {
@@ -331,7 +375,7 @@ export default function App() {
 
     if (r.answer === 'yes') {
       // This injury's tourniquet timer starts the moment its check passes.
-      if (step.id === protocol.overlay.timer_step) {
+      if (!P.custom && step.id === P.overlay.timer_step) {
         const at = Date.now()
         t.appliedAt = at
         patch(id, () => ({ appliedAt: at }))
@@ -341,9 +385,10 @@ export default function App() {
       if (!live.current.has(id)) return
       t.busy = false
       patch(id, () => ({ busy: false, verdict: { kind: 'idle' } }))
-      if (index === protocol.steps.length - 1) return finish(id)
+      if (index === P.steps.length - 1) return finish(id, P)
       patch(id, () => ({ index: index + 1 }))
-      say(id, protocol.steps[index + 1].say, protocol.steps[index + 1].id)
+      // stepId adds the 3D how-to button, which only the reviewed tourniquet steps have.
+      say(id, P.steps[index + 1].say, P.custom ? undefined : P.steps[index + 1].id)
       return
     }
 
@@ -353,7 +398,7 @@ export default function App() {
       if (t.strikes[step.id] >= MAX_STRIKES) {
         patch(id, () => ({ phase: 'help', verdict: { kind: 'help', title: 'Get help', reason: r.reason, ...spot } }))
         uplink(id, { title: step.title, verdict: 'Get help', text: 'Failed twice, crew told to stop and get help.', tone: 'fix' })
-        say(id, protocol.get_help)
+        say(id, P.get_help)
       } else {
         patch(id, () => ({ verdict: { kind: 'fix', title: 'Fix', reason: r.reason, ...spot } }))
         tell(id, step.fix)
@@ -362,25 +407,57 @@ export default function App() {
     }
 
     patch(id, () => ({ verdict: { kind: 'unsure', title: "Can't tell", reason: r.reason, ...spot } }))
-    tell(id, protocol.cant_tell)
+    tell(id, P.cant_tell)
   }
 
-  function finish(id: string) {
-    if (!protocol) return
+  // The AI said FIX or can't tell, but the crew can see it's right: move on anyway. Earth is told
+  // the step was marked done by the crew, not confirmed by the AI, and the hand-off counts it.
+  async function onOverride() {
+    unlockSpeech()
+    const id = current.id
+    const t = tally(id)
+    if (!proto || t.busy || (phase !== 'running' && phase !== 'help')) return
+    const P = proto
+    const step = P.steps[index]
+    t.busy = true
+    t.overrides++
+    t.strikes[step.id] = 0
+    stopSpeech()
+    patch(id, c => ({
+      busy: true,
+      phase: 'running',
+      verdict: { kind: 'idle' },
+      checks: [...c.checks, { stepTitle: step.title, answer: 'cant_tell', reason: 'Marked done by the crew. The AI could not confirm it.', image: null, at: new Date().toISOString() }],
+    }))
+    uplink(id, { title: step.title, verdict: 'Marked done by crew', text: "The AI couldn't confirm this step, so the crew moved on.", tone: 'unsure' })
+    if (!P.custom && step.id === P.overlay.timer_step) {
+      const at = Date.now()
+      t.appliedAt = at
+      patch(id, () => ({ appliedAt: at }))
+    }
+    t.busy = false
+    patch(id, () => ({ busy: false }))
+    if (index === P.steps.length - 1) return finish(id, P)
+    patch(id, () => ({ index: index + 1 }))
+    say(id, P.steps[index + 1].say, P.custom ? undefined : P.steps[index + 1].id)
+  }
+
+  function finish(id: string, P: Protocol) {
     const t = tally(id)
     const at = new Date(t.appliedAt ?? Date.now()).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-    const n = protocol.steps.length
+    const n = P.steps.length
     const fixes = t.fixes
-    const line = `${protocol.overlay.applied_at} ${at}. ${n} of ${n} checks passed, ${fixes} correction${fixes === 1 ? '' : 's'}.`
+    const passed = `${n - t.overrides} of ${n} checks passed${t.overrides ? `, ${t.overrides} marked done by the crew` : ''}`
+    const line = `${P.overlay.applied_at} ${at}. ${passed}, ${fixes} correction${fixes === 1 ? '' : 's'}.`
     uplink(id, {
       title: 'Hand-off report',
       verdict: 'Complete',
-      text: `${protocol.overlay.applied_at} ${at}, requesting a plan for next care.`,
-      meta: `${n} of ${n} checks passed · ${fixes} correction${fixes === 1 ? '' : 's'}`,
+      text: `${P.overlay.applied_at} ${at}, requesting a plan for next care.`,
+      meta: `${passed} · ${fixes} correction${fixes === 1 ? '' : 's'}`,
       tone: 'pass',
     })
     patch(id, () => ({ phase: 'done', summary: line }))
-    say(id, `${protocol.done.say} ${protocol.earth.report}`)
+    say(id, `${P.done.say} ${P.earth.report}`)
   }
 
   // Starts the case you're looking at over. Other injuries are left alone.
@@ -397,13 +474,14 @@ export default function App() {
     setFeedOpen(false)
   }
 
-  const step = protocol?.steps[index]
+  const step = proto?.steps[index]
   // After a fix or a can't-tell, the card shows the correction in place of the instruction.
   // It comes from the verdict, not the last thing said, so an answer in the chat never lands here.
-  const correction = verdict.kind === 'fix' ? step?.fix : verdict.kind === 'unsure' ? protocol?.cant_tell : undefined
+  const correction = verdict.kind === 'fix' ? step?.fix : verdict.kind === 'unsure' ? proto?.cant_tell : undefined
+  const failed = verdict.kind === 'fix' || verdict.kind === 'unsure'
   // The 3D how-to mirrors to the injured arm from the intake; a leg or no answer shows a left arm.
   const where = answers.find(a => a.question === protocol?.intake.find(q => q.id === 'where')?.question)?.answer ?? ''
-  const details = protocol?.visual && { labels: protocol.visual, steps: protocol.steps, side: /right arm/i.test(where) ? ('right' as const) : ('left' as const) }
+  const details = !current.custom && protocol?.visual ? { labels: protocol.visual, steps: protocol.steps, side: /right arm/i.test(where) ? ('right' as const) : ('left' as const) } : undefined
 
   return (
     <div className="grid h-full grid-rows-[auto_1fr]">
@@ -417,7 +495,7 @@ export default function App() {
         {(cases.length > 1 || phase !== 'start') && (
           <CaseList cases={cases} activeId={activeId} protocol={protocol} onSelect={selectCase} onNew={onNewCase} />
         )}
-        <main className="relative min-h-0 min-w-0 flex-1 overflow-clip bg-black">
+        <main className="relative min-h-0 min-w-0 flex-1 overflow-clip bg-background">
           <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
 
           {/* Keyed by injury, so brackets, ring and timer start fresh on each one. */}
@@ -429,18 +507,20 @@ export default function App() {
               appliedAt={appliedAt}
               words={protocol.overlay}
               colors={protocol.setup.colors}
-              tracking={phase === 'running' || phase === 'help' || phase === 'stopped'}
-              assess={phase === 'running' && step?.phase === 'assess'}
+              tracking={!current.custom && (phase === 'running' || phase === 'help' || phase === 'stopped')}
+              assess={!current.custom && phase === 'running' && step?.phase === 'assess'}
             />
           )}
 
-          {phase === 'running' && verdict.kind === 'idle' && <FramingGuide show={step?.show} right={feedOpen ? 'calc(420px + 10%)' : '10%'} />}
+          {/* The tourniquet has the live tracker's own hints; a custom injury gets this frame instead. */}
+          {phase === 'running' && verdict.kind === 'idle' && current.custom && <FramingGuide show={step?.show} right={feedOpen ? 'calc(420px + 10%)' : '10%'} />}
 
           <VerdictBanner verdict={verdict} right={feedOpen ? 'right-[444px]' : 'right-[180px]'} top={appliedAt !== null ? 'top-20' : 'top-6'} />
 
-          {phase === 'running' && protocol && (
+          {phase === 'running' && proto && (
             <StepCard
-              steps={protocol.steps}
+              steps={proto.steps}
+              badge={current.custom ? 'AI-written · not reviewed' : undefined}
               index={index}
               correction={correction}
               correctionTone={verdict.kind === 'unsure' ? 'unsure' : 'fix'}
@@ -452,13 +532,26 @@ export default function App() {
               onStopSpeaking={stopSpeech}
               right={feedOpen ? 'right-[444px]' : 'right-6'}
             >
+              {failed && !busy && (
+                <TextButton onClick={onOverride} title="The AI couldn't confirm it. Earth is told you marked it done.">
+                  I did it, next step <ArrowRight size={22} />
+                </TextButton>
+              )}
               <BigButton variant="primary" onClick={onCheck} disabled={busy} className="px-10 text-2xl">
-                {busy ? <Loading02 size={26} className="animate-spin" /> : <Camera01 size={26} />} {busy ? (health?.mode === 'local' ? 'Checking, about 5 s' : 'Checking…') : 'Check my work'}
+                {busy ? <Loading02 size={26} className="animate-spin" /> : <Camera01 size={26} />}{' '}
+                {busy ? (health?.mode === 'local' ? 'Checking, about 5 s' : 'Checking…') : failed ? 'Check again' : 'Check my work'}
               </BigButton>
             </StepCard>
           )}
 
-          {(phase === 'help' || phase === 'stopped') && <ActionCard label="Stop" text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'} />}
+          {phase === 'stopped' && <ActionCard label="Stop" text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'} />}
+          {phase === 'help' && (
+            <ActionCard label="Stop" text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'}>
+              <TextButton onClick={onOverride} disabled={busy} title="Only if you're sure. Earth is told you marked it done.">
+                I'm sure it's done, continue <ArrowRight size={22} />
+              </TextButton>
+            </ActionCard>
+          )}
 
           {phase === 'done' && (
             <Handoff
@@ -466,7 +559,7 @@ export default function App() {
               uplinks={feed.filter(i => i.kind === 'earth')}
               checks={checks}
               appliedAt={appliedAt}
-              timerLabel={protocol?.overlay.timer ?? ''}
+              timerLabel={proto?.overlay.timer ?? ''}
             />
           )}
 
@@ -477,7 +570,11 @@ export default function App() {
             </>
           )}
 
-          {phase === 'intake' && protocol && (
+          {phase === 'intake' && current.describing && (
+            <DescribePage key={current.id} writing={current.writing} error={current.writeError} onSubmit={onDescribe} onBack={onDescribeBack} />
+          )}
+
+          {phase === 'intake' && !current.describing && protocol && (
             <IntakePage
               question={protocol.intake[intakeIndex].question}
               options={protocol.intake[intakeIndex].options}
