@@ -87,7 +87,7 @@ export function TopBar({
         }}
         className={cn(
           'flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors',
-          confirming ? 'bg-fix text-white' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+          confirming ? 'bg-fix text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
         )}
       >
         <RefreshCcw01 size={16} /> {confirming ? 'Tap again to restart this injury' : 'Restart'}
@@ -123,7 +123,7 @@ export function StartPage({
   onStart: () => void
 }) {
   return (
-    <div className="absolute inset-0 grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-center gap-16 bg-black px-16">
+    <div className="absolute inset-0 grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-center gap-16 bg-background px-16">
       <div className="max-w-[620px]">
         <div className="text-[64px] leading-none font-bold tracking-tight">Flight Surgeon</div>
         <p className="mt-6 text-2xl leading-snug">
@@ -145,7 +145,7 @@ export function StartPage({
             const waiting = i >= shown
             return (
               <li key={r.label} className="relative pb-7 pl-9">
-                <span className="absolute -left-[12px] top-0.5 bg-black">
+                <span className="absolute -left-[12px] top-0.5 bg-background">
                   {waiting ? <Circle size={22} className="text-faint" /> : <StatusIcon state={r.state} />}
                 </span>
                 <div className={cn('label flex items-center gap-2 text-lg', waiting && 'text-faint')}>
@@ -187,7 +187,7 @@ export function IntakePage({
   onBack?: () => void
 }) {
   return (
-    <div className="absolute inset-0 flex flex-col justify-center bg-black px-16">
+    <div className="absolute inset-0 flex flex-col justify-center bg-background px-16">
       <div className="max-w-[860px]">
         <div className="flex items-center gap-4 text-muted-foreground">
           {index > 0 && onBack && (
@@ -230,7 +230,7 @@ export function IntakePage({
 // right: pulls the card in beside the chat panel while it's open, so Check stays reachable.
 export function ActionCard({ label, text, children, right = 'right-6' }: { label: string; text: string; children?: React.ReactNode; right?: string }) {
   return (
-    <div className={cn('absolute bottom-6 left-6 flex items-center gap-6 rounded-(--radius) border border-border bg-black/85 px-7 py-5 transition-[right] duration-300 ease-(--ease-out-strong) motion-reduce:transition-none', right)}>
+    <div className={cn('absolute bottom-6 left-6 flex items-center gap-6 rounded-(--radius) border border-border bg-background px-7 py-5 transition-[right] duration-300 ease-(--ease-out-strong) motion-reduce:transition-none', right)}>
       <div className="min-w-0 flex-1">
         <div className="label text-muted-foreground">{label}</div>
         <div key={text} className="animate-in fade-in mt-1 text-3xl leading-tight font-medium duration-300">
@@ -248,7 +248,7 @@ export function BigButton({ className, variant = 'outline', ...props }: React.Co
     <button
       type="button"
       className={cn(
-        'flex h-16 shrink-0 items-center gap-3 rounded-full px-8 text-xl font-semibold transition-[background-color,scale,opacity] duration-150 ease-(--ease-out-strong) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground active:scale-[0.97] disabled:active:scale-100 motion-reduce:transition-none',
+        'flex h-16 shrink-0 items-center gap-3 rounded-full px-8 text-xl font-semibold whitespace-nowrap transition-[background-color,scale,opacity] duration-150 ease-(--ease-out-strong) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground active:scale-[0.97] disabled:active:scale-100 motion-reduce:transition-none',
         variant === 'primary'
           ? 'bg-foreground text-background hover:opacity-90 disabled:bg-accent disabled:text-faint'
           : 'border-2 border-input hover:border-foreground hover:bg-foreground/5 disabled:border-border disabled:text-faint',
@@ -274,7 +274,7 @@ export function DescribePage({
   const [text, setText] = useState('')
   const ready = text.trim().length >= 3 && !writing
   return (
-    <div className="absolute inset-0 flex flex-col justify-center bg-black px-16">
+    <div className="absolute inset-0 flex flex-col justify-center bg-background px-16">
       <form
         className="max-w-[860px]"
         onSubmit={e => {
@@ -346,7 +346,7 @@ export function StepCard({
 }) {
   const step = steps[index]
   return (
-    <div className={cn('absolute bottom-6 left-6 rounded-[24px] border border-border bg-background/90 px-7 pt-5 pb-6 backdrop-blur-xl transition-[right] duration-300 ease-(--ease-out-strong) motion-reduce:transition-none', right)}>
+    <div className={cn('absolute bottom-6 left-6 rounded-[24px] border border-border bg-background px-7 pt-5 pb-6 transition-[right] duration-300 ease-(--ease-out-strong) motion-reduce:transition-none', right)}>
       <ol className="flex flex-wrap items-center gap-2" aria-label="Steps">
         {steps.map((s, i) => (
           <li
@@ -367,8 +367,8 @@ export function StepCard({
           </li>
         )}
       </ol>
-      <div className="mt-4 flex items-end gap-6">
-        <div className="min-w-0 flex-1">
+      <div className="mt-4 flex flex-wrap items-end justify-end gap-x-6 gap-y-4">
+        <div className="min-w-[min(100%,340px)] flex-[1_1_340px]">
           <div key={step?.id} className="animate-in fade-in text-3xl leading-tight font-semibold duration-300">
             {step?.say}
           </div>
@@ -402,7 +402,7 @@ function SpeakingBars() {
   return (
     <span className="flex h-4 items-end gap-0.5" aria-hidden>
       {[0, 150, 300].map(d => (
-        <span key={d} className="w-1 animate-pulse rounded-full bg-current" style={{ height: d === 150 ? '100%' : '60%', animationDelay: `${d}ms` }} />
+        <span key={d} className="w-1 rounded-full bg-current" style={{ height: d === 150 ? '100%' : '60%' }} />
       ))}
     </span>
   )
@@ -416,7 +416,7 @@ export function FramingGuide({ show, right }: { show?: string; right: string }) 
       className="pointer-events-none absolute top-[14%] bottom-[38%] left-[10%] rounded-[28px] border-2 border-dashed border-white/55 transition-[right] duration-300 ease-(--ease-out-strong)"
       style={{ right }}
     >
-      <span className="absolute -top-4 left-1/2 -translate-x-1/2 rounded-full bg-background/90 px-4 py-1.5 text-base font-medium whitespace-nowrap backdrop-blur">
+      <span className="absolute -top-4 left-1/2 -translate-x-1/2 rounded-full bg-background px-4 py-1.5 text-base font-medium whitespace-nowrap">
         Show {show}
       </span>
     </div>
@@ -425,12 +425,12 @@ export function FramingGuide({ show, right }: { show?: string; right: string }) 
 
 const VERDICT_STYLE = {
   idle: { box: '', icon: null },
-  checking: { box: 'border border-border bg-black/85 text-foreground', icon: Loading02 },
-  pass: { box: 'bg-pass text-white', icon: CheckCircle },
-  fix: { box: 'bg-fix text-white', icon: XCircle },
-  unsure: { box: 'bg-unsure text-black', icon: HelpCircle },
-  help: { box: 'bg-fix text-white', icon: AlertTriangle },
-  done: { box: 'bg-pass text-white', icon: CheckVerified01 },
+  checking: { box: 'border border-border bg-background text-foreground', icon: Loading02 },
+  pass: { box: 'bg-pass text-foreground', icon: CheckCircle },
+  fix: { box: 'bg-fix text-foreground', icon: XCircle },
+  unsure: { box: 'bg-unsure text-background', icon: HelpCircle },
+  help: { box: 'bg-fix text-foreground', icon: AlertTriangle },
+  done: { box: 'bg-pass text-foreground', icon: CheckVerified01 },
 } as const
 
 // right: keeps the banner clear of the chat button, or of the chat panel when it's open.
@@ -443,7 +443,7 @@ export function VerdictBanner({ verdict, right = 'right-[104px]', top = 'top-6' 
     <div className={cn('animate-in fade-in slide-in-from-top-2 absolute left-6 flex items-center gap-5 rounded-(--radius) px-7 py-5 transition-[right] duration-300 ease-(--ease-out-strong)', top, right, box)}>
       {Icon && <Icon size={checking ? 36 : 56} className={cn('shrink-0', checking && 'animate-spin')} />}
       <div>
-        <div className={cn('font-bold tracking-[0.02em] uppercase', checking ? 'text-3xl' : 'text-[64px] leading-none')}>
+        <div className={cn('font-bold', checking ? 'text-3xl' : 'text-5xl leading-none')}>
           {verdict.title}
         </div>
         {verdict.reason && <div className="mt-2 text-xl">{verdict.reason}</div>}
@@ -469,7 +469,7 @@ export function Handoff({
 }) {
   const now = Date.now()
   return (
-    <div className="absolute inset-0 grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-8 overflow-y-auto bg-black/95 p-8">
+    <div className="absolute inset-0 grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-8 overflow-y-auto bg-background p-8">
       <div>
         <div className="flex items-center gap-4">
           <CheckVerified01 size={52} className="text-pass" />
@@ -484,7 +484,7 @@ export function Handoff({
             const left = p.at + EARTH_ONE_WAY_MS - now
             return (
               <li key={p.id} className="relative pb-4 pl-6">
-                <Send01 size={18} className="absolute top-0.5 -left-2.5 bg-black text-muted-foreground" />
+                <span className="absolute top-2 -left-[4.5px] size-2 rounded-full bg-muted-foreground" />
                 <div className="text-lg">{p.title ?? p.text}{p.verdict ? ` · ${p.verdict}` : ''}</div>
                 <div className="text-sm text-muted-foreground tabular-nums">
                   Mars {hhmmss(p.at)} · {left > 0 ? `reaches Earth in ${Math.ceil(left / 60_000)} min` : 'received on Earth'}
@@ -495,7 +495,8 @@ export function Handoff({
         </ol>
       </div>
 
-      <div>
+      {/* Starts below the Chat button in the top right corner. */}
+      <div className="pt-14">
         <div className="label text-muted-foreground">Training record</div>
         <div className="mt-3 grid grid-cols-2 gap-3">
           {checks.map((c, i) => (

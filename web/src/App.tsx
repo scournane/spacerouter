@@ -503,7 +503,7 @@ export default function App() {
         {(cases.length > 1 || phase !== 'start') && (
           <CaseList cases={cases} activeId={activeId} protocol={protocol} onSelect={selectCase} onNew={onNewCase} />
         )}
-        <main className="relative min-h-0 min-w-0 flex-1 overflow-clip bg-black">
+        <main className="relative min-h-0 min-w-0 flex-1 overflow-clip bg-background">
           <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
 
           {/* Keyed by injury, so brackets, ring and timer start fresh on each one. */}
@@ -520,7 +520,8 @@ export default function App() {
             />
           )}
 
-          {phase === 'running' && verdict.kind === 'idle' && <FramingGuide show={step?.show} right={feedOpen ? 'calc(420px + 10%)' : '10%'} />}
+          {/* The tourniquet has the live tracker's own hints; a custom injury gets this frame instead. */}
+          {phase === 'running' && verdict.kind === 'idle' && current.custom && <FramingGuide show={step?.show} right={feedOpen ? 'calc(420px + 10%)' : '10%'} />}
 
           <VerdictBanner verdict={verdict} right={feedOpen ? 'right-[444px]' : 'right-[180px]'} top={appliedAt !== null ? 'top-20' : 'top-6'} />
 
