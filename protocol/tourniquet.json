@@ -42,7 +42,7 @@
           "label": "Heavy bleeding from an arm or leg"
         },
         {
-          "label": "Something else",
+          "label": "Something else (describe it)",
           "stop": true
         }
       ]

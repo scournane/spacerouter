@@ -76,6 +76,8 @@ Then open a pull request on GitHub and merge it once the app still runs. Feature
 
 ## Status
 
+Hands-free: the crew's hands are on the arm, so a check can start from the button, the Space bar, or by saying "check" with Hands-free on (the step card has the switch). "Repeat" replays the step. Every check counts down 3, 2, 1 ("Hold still") before the photo, so the hands are back in place.
+
 `/` is the SpaceRouter landing page, a scroll story in chapters: Mars (drawn in code with
 three.js, no image files, works offline), the crew's ship with how-it-works cards, the ship-to-Earth
 link with hand-off records travelling the 20-minute path, the routing diagram (cloud model, local

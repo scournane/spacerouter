@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
+import type { VoiceMode } from '@/lib/dictation'
 import {
   AlertTriangle,
   ArrowLeft,
+  Plus,
   Camera01,
   CheckCircle,
   CheckVerified01,
@@ -19,6 +21,7 @@ import {
 } from '@untitledui/icons'
 import { TourniquetClock } from '@/components/Overlay'
 import { RouteIsland } from '@/components/RouteIsland'
+import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { EARTH_ONE_WAY_MS } from '@/lib/earth'
 import type { FeedItem, Health, RunCheck, Step } from '@/types'
@@ -303,32 +306,40 @@ export function TextButton({ className, ...props }: React.ComponentProps<'button
   )
 }
 
-export type CardStatus = { tone: 'pass' | 'fix' | 'unsure'; word: string; text: string }
+// hold: the "hold still" count before the photo. text, if set, takes the instruction's place.
+export type CardStatus = { tone: 'pass' | 'fix' | 'unsure' | 'hold'; word: string; text?: string }
 
-const STATUS_TAG = { pass: 'bg-pass text-foreground', fix: 'bg-fix text-foreground', unsure: 'bg-unsure text-background' } as const
-const STATUS_EDGE = { pass: 'bg-pass', fix: 'bg-fix', unsure: 'bg-unsure' } as const
-const STATUS_ICON = { pass: CheckCircle, fix: XCircle, unsure: HelpCircle } as const
+const STATUS_TAG = { pass: 'bg-pass text-foreground', fix: 'bg-fix text-foreground', unsure: 'bg-unsure text-background', hold: 'bg-foreground text-background' } as const
+const STATUS_EDGE = { pass: 'bg-pass', fix: 'bg-fix', unsure: 'bg-unsure', hold: 'bg-foreground' } as const
+const STATUS_ICON = { pass: CheckCircle, fix: XCircle, unsure: HelpCircle, hold: Camera01 } as const
 
 // The bottom card while treating, and the only place a verdict shows on the camera: the step title
 // and how far along you are (any number of steps), then the instruction and the actions on one row
-// where they fit. After a check the card takes the verdict's color on its top edge and a small tag,
-// and the verdict's line (the pass line, the correction, or "can't see") takes the instruction's
-// place. The model's own reason stays in the chat.
+// where they fit. During the hold-still count and after a check, the card takes the state's color
+// on its top edge and a small tag, and the verdict's line (the pass line, the correction, or
+// "can't see") takes the instruction's place. The model's own reason stays in the chat.
+// hint: one small line under the instruction (how to check, or what hands-free is hearing).
 export function StepCard({
   steps,
   index,
   status,
+  hint,
   speaking,
   onRepeat,
   onStopSpeaking,
   children,
   right = 'right-6',
   badge,
+  voice = 'off',
+  onToggleVoice,
 }: {
   badge?: string
+  voice?: VoiceMode
+  onToggleVoice?: () => void
   steps: Step[]
   index: number
   status?: CardStatus
+  hint?: string
   speaking: boolean
   onRepeat: () => void
   onStopSpeaking: () => void
@@ -343,7 +354,7 @@ export function StepCard({
       <span aria-hidden className={cn('absolute inset-x-0 top-0 h-1 transition-colors duration-300', status ? STATUS_EDGE[status.tone] : 'bg-transparent')} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-lg">
         {status && Icon && (
-          <span key={status.tone} className={cn('animate-in fade-in flex items-center gap-1.5 rounded-full px-3 py-0.5 font-semibold duration-300', STATUS_TAG[status.tone])}>
+          <span key={status.tone} role="status" className={cn('animate-in fade-in flex items-center gap-1.5 rounded-full px-3 py-0.5 font-semibold tabular-nums duration-300', STATUS_TAG[status.tone])}>
             <Icon size={18} /> {status.word}
           </span>
         )}
@@ -358,20 +369,30 @@ export function StepCard({
             <AlertTriangle size={14} /> {badge}
           </span>
         )}
+        {onToggleVoice && (
+          <label htmlFor="hands-free" className={cn('flex cursor-pointer items-center gap-2 text-sm font-medium text-muted-foreground', !badge && 'ml-auto')}>
+            <Switch id="hands-free" checked={voice !== 'off'} onCheckedChange={onToggleVoice} disabled={voice === 'starting'} className="data-[state=checked]:bg-foreground" />
+            Hands-free
+          </label>
+        )}
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-end gap-x-6 gap-y-4">
-        <div
-          key={headline}
-          className="animate-in fade-in slide-in-from-bottom-1 min-w-[min(100%,440px)] flex-[1_1_440px] text-3xl leading-tight font-semibold text-pretty duration-300"
-        >
-          {headline}
+        <div className="min-w-[min(100%,440px)] flex-[1_1_440px]">
+          <div key={headline} className="animate-in fade-in slide-in-from-bottom-1 text-3xl leading-tight font-semibold text-pretty duration-300">
+            {headline}
+          </div>
+          {hint && (
+            <div className="mt-2 text-base text-muted-foreground" aria-live="polite">
+              {hint}
+            </div>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={speaking ? onStopSpeaking : onRepeat}
             aria-label={speaking ? 'Stop' : 'Repeat'}
-            title={speaking ? 'Stop' : 'Repeat'}
+            title={speaking ? 'Stop' : 'Repeat (R)'}
             className="flex size-16 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             {speaking ? <StopCircle size={26} /> : <VolumeMax size={26} />}
@@ -406,12 +427,14 @@ export function Handoff({
   checks,
   appliedAt,
   timerLabel,
+  onNew,
 }: {
   summary: string
   uplinks: FeedItem[]
   checks: RunCheck[]
   appliedAt: number | null
   timerLabel: string
+  onNew?: () => void
 }) {
   const now = Date.now()
   return (
@@ -423,6 +446,11 @@ export function Handoff({
         </div>
         <div className="mt-3 text-xl">{summary}</div>
         {appliedAt !== null && <TourniquetClock since={appliedAt} label={timerLabel} className="mt-4" />}
+        {onNew && (
+          <BigButton variant="primary" onClick={onNew} className="mt-6 px-8 text-lg">
+            <Plus size={22} /> Treat another injury
+          </BigButton>
+        )}
 
         <div className="label mt-8 text-muted-foreground">Sent to Earth</div>
         <ol className="mt-3 ml-2.5 border-l border-border">

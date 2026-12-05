@@ -21,7 +21,8 @@ import {
 import { useCamera } from '@/hooks/useCamera'
 import { getHealth, getProtocol, postAsk, postCheck, postCustomProtocol, setMars } from '@/lib/api'
 import { routeReceived, routeSent, routeUplink } from '@/lib/route'
-import { onSpeakingChange, speak, stopSpeech, unlockSpeech } from '@/lib/speech'
+import { startVoiceMode, type VoiceMode } from '@/lib/dictation'
+import { isSpeaking, onSpeakingChange, speak, stopSpeech, unlockSpeech } from '@/lib/speech'
 import { findBlobs, sampleVideo, snapToBlob } from '@/lib/track'
 import type { FeedItem, Health, Phase, Protocol, RunCheck, Spot, Tone, Verdict } from '@/types'
 
@@ -91,6 +92,9 @@ export default function App() {
   const [feedOpen, setFeedOpen] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   useEffect(() => onSpeakingChange(setSpeaking), [])
+  const [countdown, setCountdown] = useState<{ id: string; n: number } | null>(null)
+  const [voice, setVoice] = useState<VoiceMode>('off')
+  const stopVoice = useRef<(() => void) | null>(null)
   const [online, setOnline] = useState(() => navigator.onLine)
   const [connectStartedAt, setConnectStartedAt] = useState(() => Date.now())
   const [shownRows, setShownRows] = useState(0)
@@ -160,10 +164,58 @@ export default function App() {
       const el = e.target as HTMLElement | null
       if (el?.closest('input, textarea, [contenteditable="true"]') || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key === 'm' || e.key === 'M') toggleMars()
+      // Hands are on the arm: Space (or Enter) checks, R repeats. A focused button keeps its own keys.
+      if (el?.closest('button, a, [role="button"]')) return
+      if ((e.key === ' ' || e.key === 'Enter') && phase === 'running') {
+        e.preventDefault()
+        onCheck()
+      }
+      if ((e.key === 'r' || e.key === 'R') && phase === 'running') repeat()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   })
+
+  // The hold-still count: 3, 2, 1, then the photo. Switching or restarting an injury cancels it.
+  useEffect(() => {
+    if (!countdown) return
+    const timer = setTimeout(() => {
+      if (countdown.n > 1) return setCountdown({ ...countdown, n: countdown.n - 1 })
+      setCountdown(null)
+      void runCheck()
+    }, 700)
+    return () => clearTimeout(timer)
+  })
+
+  // Hands-free (voice mode): it listens, and what you say goes to onAsk, which runs "check" and
+  // "repeat" as commands and sends anything else to the coach. It doesn't listen while the coach
+  // talks or while a check or answer is on its way.
+  const voiceLive = useRef<{ ask: (words: string) => void; busy: boolean }>({ ask: () => {}, busy: false })
+  useEffect(() => {
+    voiceLive.current = { ask: onAsk, busy: asking || busy || countdown !== null }
+  })
+  useEffect(() => () => stopVoice.current?.(), [])
+  async function toggleVoice() {
+    if (voice !== 'off') {
+      stopVoice.current?.()
+      stopVoice.current = null
+      setVoice('off')
+      return
+    }
+    unlockSpeech()
+    stopSpeech()
+    setVoice('starting')
+    try {
+      stopVoice.current = await startVoiceMode(words => voiceLive.current.ask(words), setVoice, () => isSpeaking() || voiceLive.current.busy)
+    } catch {
+      setVoice('off') // mic blocked or missing
+    }
+  }
+
+  function repeat() {
+    unlockSpeech()
+    if (step) speak(correction ? `${correction} ${step.say}` : step.say)
+  }
 
   function post(id: string, kind: FeedItem['kind'], text: string, tone: Tone = 'info', image?: string | null, spot?: Spot, stepId?: string) {
     const item = { id: ++feedId.current, kind, text, at: Date.now(), tone, image, ...spot, stepId }
@@ -193,6 +245,7 @@ export default function App() {
   function selectCase(id: string) {
     if (id === active.current) return
     stopSpeech()
+    setCountdown(null)
     active.current = id
     setActiveId(id)
   }
@@ -213,6 +266,10 @@ export default function App() {
   // out of scope, on the cloud model or the laptop in Mars mode. The answer is posted, captioned and spoken.
   async function onAsk(question: string) {
     unlockSpeech()
+    // Spoken or typed commands, so nobody has to let go of the arm to click.
+    const said = question.toLowerCase().replace(/[^a-z' ]/g, ' ').replace(/\s+/g, ' ').trim()
+    if (phase === 'running' && /^(ok(ay)? )?(check|check (it|this|now|again|my work)|i'?m (done|ready)|done|ready)$/.test(said)) return onCheck()
+    if (phase === 'running' && /^(repeat|repeat that|say (that|it) again|again)$/.test(said)) return repeat()
     const id = current.id
     if (!proto || asking) return
     const stepId = phase === 'done' ? null : (proto.steps[index]?.id ?? null)
@@ -331,8 +388,15 @@ export default function App() {
     patch(id, c => ({ intakeIndex: c.intakeIndex - 1, answers: c.answers.slice(0, -1) }))
   }
 
-  async function onCheck() {
+  // Check starts a short "hold still" count so the hands are back in place before the photo.
+  function onCheck() {
     unlockSpeech()
+    if (!proto || tally(current.id).busy || phase !== 'running' || countdown) return
+    stopSpeech()
+    setCountdown({ id: current.id, n: 3 })
+  }
+
+  async function runCheck() {
     const id = current.id
     const t = tally(id)
     if (!proto || t.busy || phase !== 'running') return
@@ -465,6 +529,7 @@ export default function App() {
   // Starts the case you're looking at over. Other injuries are left alone.
   function onReset() {
     stopSpeech()
+    setCountdown(null)
     const fresh = newCase(current.number)
     live.current.delete(current.id)
     live.current.add(fresh.id)
@@ -479,18 +544,31 @@ export default function App() {
   const step = proto?.steps[index]
   // After a check, the card shows the verdict's line from the protocol in place of the instruction:
   // the pass line, the correction, or "can't see". It comes from the verdict, not the last thing
-  // said, so an answer in the chat never lands here.
+  // said, so an answer in the chat never lands here. The hold-still count takes the tag while it runs.
+  const correction = verdict.kind === 'fix' ? step?.fix : verdict.kind === 'unsure' ? proto?.cant_tell : undefined
+  const failed = correction !== undefined
+  const counting = countdown && countdown.id === current.id ? countdown.n : null
   const status: CardStatus | undefined =
-    !step || !proto
-      ? undefined
-      : verdict.kind === 'pass'
+    counting !== null
+      ? { tone: 'hold', word: `Hold still · ${counting}`, text: correction }
+      : verdict.kind === 'pass' && step
         ? { tone: 'pass', word: 'Pass', text: step.pass }
-        : verdict.kind === 'fix'
-          ? { tone: 'fix', word: 'Fix', text: step.fix }
-          : verdict.kind === 'unsure'
-            ? { tone: 'unsure', word: "Can't tell", text: proto.cant_tell }
+        : verdict.kind === 'fix' && correction
+          ? { tone: 'fix', word: 'Fix', text: correction }
+          : verdict.kind === 'unsure' && correction
+            ? { tone: 'unsure', word: "Can't tell", text: correction }
             : undefined
-  const failed = verdict.kind === 'fix' || verdict.kind === 'unsure'
+  // One small line under the instruction: what hands-free is doing, or how to check until the first one.
+  const hint =
+    voice === 'hearing'
+      ? 'Hearing you…'
+      : voice === 'transcribing'
+        ? 'Writing it down…'
+        : voice !== 'off'
+          ? 'Listening. Say “check” when you’re ready, or “repeat”.'
+          : checks.length === 0
+            ? 'Press Space to check. Turn on hands-free to say “check” instead.'
+            : undefined
   // The 3D how-to mirrors to the injured arm from the intake; a leg or no answer shows a left arm.
   const where = answers.find(a => a.question === protocol?.intake.find(q => q.id === 'where')?.question)?.answer ?? ''
   const details = !current.custom && protocol?.visual ? { labels: protocol.visual, steps: protocol.steps, side: /right arm/i.test(where) ? ('right' as const) : ('left' as const) } : undefined
@@ -534,19 +612,19 @@ export default function App() {
               index={index}
               status={status}
               speaking={speaking}
-              onRepeat={() => {
-                unlockSpeech()
-                if (step) speak(failed && status ? `${status.text} ${step.say}` : step.say)
-              }}
+              hint={hint}
+              onRepeat={repeat}
+              voice={voice}
+              onToggleVoice={toggleVoice}
               onStopSpeaking={stopSpeech}
               right={feedOpen ? 'right-[444px]' : 'right-6'}
             >
-              {failed && !busy && (
+              {failed && !busy && !counting && (
                 <TextButton onClick={onOverride} title="The AI couldn't confirm it. Earth is told you marked it done.">
                   I did it, next step <ArrowRight size={22} />
                 </TextButton>
               )}
-              <BigButton variant="primary" onClick={onCheck} disabled={busy} className="px-10 text-2xl">
+              <BigButton variant="primary" onClick={onCheck} disabled={busy || countdown !== null} className="px-10 text-2xl">
                 {busy ? <Loading02 size={26} className="animate-spin" /> : <Camera01 size={26} />}{' '}
                 {busy ? (health?.mode === 'local' ? 'Checking, about 5 s' : 'Checking…') : failed ? 'Check again' : 'Check my work'}
               </BigButton>
@@ -569,13 +647,14 @@ export default function App() {
               checks={checks}
               appliedAt={appliedAt}
               timerLabel={proto?.overlay.timer ?? ''}
+              onNew={onNewCase}
             />
           )}
 
           {!['start', 'intake'].includes(phase) && (
             <>
               {!feedOpen && <ChatButton count={feed.filter(i => i.kind === 'earth').length} onClick={() => setFeedOpen(true)} />}
-              <Feed items={feed} open={feedOpen} onClose={() => setFeedOpen(false)} onSend={onAsk} sending={asking} details={details} />
+              <Feed items={feed} open={feedOpen} onClose={() => setFeedOpen(false)} onSend={onAsk} sending={asking} details={details} voice={voice} onToggleVoice={toggleVoice} />
             </>
           )}
 

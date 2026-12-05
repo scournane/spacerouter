@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowUp, CheckCircle, Cube01, HelpCircle, MessageChatSquare, Microphone01, Recording02, Send01, StopCircle, XClose, XCircle } from '@untitledui/icons'
-import { dictationSupported, startRecording, startVoiceMode, type Recording, type VoiceState } from '@/lib/dictation'
+import { dictationSupported, startRecording, type Recording, type VoiceMode } from '@/lib/dictation'
 import { EARTH_ONE_WAY_MIN, EARTH_ONE_WAY_MS } from '@/lib/earth'
-import { isSpeaking, stopSpeech } from '@/lib/speech'
+import { stopSpeech } from '@/lib/speech'
 import { cn } from '@/lib/utils'
 import { onScreen, ringAround } from '@/lib/videoMap'
 import type { FeedItem, Spot, Step, VisualLabels } from '@/types'
@@ -119,47 +119,14 @@ export function ChatButton({ count, onClick }: { count: number; onClick: () => v
 
 // Type to the coach from the bottom of the feed. Empty sends are ignored; the button only
 // disables while an answer is on its way.
-function Composer({ onSend, sending }: { onSend: (text: string) => void; sending: boolean }) {
+// voice / onToggleVoice: hands-free mode lives in the app (the step card can switch it on too).
+function Composer({ onSend, sending, voice, onToggleVoice }: { onSend: (text: string) => void; sending: boolean; voice: VoiceMode; onToggleVoice: () => void }) {
   const [text, setText] = useState('')
   const [mic, setMic] = useState<'idle' | 'recording' | 'transcribing'>('idle')
-  const [voice, setVoice] = useState<'off' | 'starting' | VoiceState>('off')
   const rec = useRef<Recording | null>(null)
-  const stopVoice = useRef<(() => void) | null>(null)
   const input = useRef<HTMLInputElement>(null)
-  // Voice mode reads these from the audio thread's callback, so keep them current.
-  const live = useRef({ onSend, sending })
-  useEffect(() => {
-    live.current = { onSend, sending }
-  })
 
-  useEffect(
-    () => () => {
-      rec.current?.cancel()
-      stopVoice.current?.()
-    },
-    [],
-  )
-
-  // Hands-free: talk, pause, and it sends. The coach answers out loud, then it listens again.
-  async function toggleVoice() {
-    if (voice !== 'off') {
-      stopVoice.current?.()
-      stopVoice.current = null
-      setVoice('off')
-      return
-    }
-    setVoice('starting')
-    try {
-      stopSpeech()
-      stopVoice.current = await startVoiceMode(
-        words => live.current.onSend(words),
-        setVoice,
-        () => isSpeaking() || live.current.sending,
-      )
-    } catch {
-      setVoice('off') // mic blocked or missing
-    }
-  }
+  useEffect(() => () => rec.current?.cancel(), [])
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -251,7 +218,7 @@ function Composer({ onSend, sending }: { onSend: (text: string) => void; sending
         ) : canDictate ? (
           <button
             type="button"
-            onClick={toggleVoice}
+            onClick={onToggleVoice}
             disabled={voice === 'starting' || mic !== 'idle'}
             aria-pressed={voice !== 'off'}
             aria-label={voice !== 'off' ? 'Turn voice mode off' : 'Voice mode: just talk, no buttons'}
@@ -302,6 +269,8 @@ export function Feed({
   onSend,
   sending = false,
   details,
+  voice = 'off',
+  onToggleVoice = () => {},
 }: {
   items: FeedItem[]
   open: boolean
@@ -309,6 +278,8 @@ export function Feed({
   onSend?: (text: string) => void
   sending?: boolean
   details?: Details
+  voice?: VoiceMode
+  onToggleVoice?: () => void
 }) {
   const [now, setNow] = useState(() => Date.now())
   const [shown, setShown] = useState<number | null>(null)
@@ -379,7 +350,7 @@ export function Feed({
           </div>
         )}
       </div>
-      {onSend && <Composer onSend={onSend} sending={sending} />}
+      {onSend && <Composer onSend={onSend} sending={sending} voice={voice} onToggleVoice={onToggleVoice} />}
     </aside>
   )
 }
