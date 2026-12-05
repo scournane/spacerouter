@@ -4,8 +4,9 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { askStep, config, configProblem } from './model.js';
+import { askStep, config, configProblem, cloudProblem } from './model.js';
 import { logCheck } from './log.js';
+import * as offline from './offline.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Serve the built React app when it exists; fall back to the old plain page.
@@ -42,9 +43,10 @@ async function handleCheck(req, res) {
   const r = await askStep(protocol, step, b64);
   const out = {
     check_id: new Date().toISOString().replace(/[:.]/g, '-'),
-    step_id: step.id, answer: r.answer, reason: r.reason, seen: r.seen, ms: r.ms, model: config.model,
+    step_id: step.id, answer: r.answer, reason: r.reason, seen: r.seen, ms: r.ms, model: r.model || config.model,
+    mode: r.mode, fell_back: r.fell_back,
   };
-  console.log(`[check] ${step.id} -> ${r.answer} ${r.ms}ms | ${r.seen || r.reason}`);
+  console.log(`[check] ${step.id} -> ${r.answer} ${r.ms}ms ${r.mode}${r.fell_back ? ' (fell back)' : ''} | ${r.seen || r.reason}`);
   await logCheck(ROOT, { ...out, run_id: runId || null, question: step.question }, b64)
     .catch(err => console.error('[log]', err.message));
   send(res, 200, out);
@@ -68,14 +70,21 @@ http.createServer(async (req, res) => {
   try {
     if (req.method === 'POST' && req.url === '/api/check') return await handleCheck(req, res);
     if (req.url === '/api/protocol') return send(res, 200, await loadProtocol());
-    if (req.url === '/api/health') return send(res, 200, { provider: config.provider, model: config.model, problem: configProblem() });
+    if (req.method === 'POST' && req.url === '/api/mars') {
+      offline.setMars((await readBody(req)).on);
+      return send(res, 200, offline.status(cloudProblem()));
+    }
+    if (req.url === '/api/health') {
+      return send(res, 200, { provider: config.provider, model: config.model, problem: configProblem(), ...offline.status(cloudProblem()) });
+    }
     return await serveStatic(req, res);
   } catch (err) {
     console.error('[server]', err);
     send(res, 500, { error: err.message });
   }
 }).listen(PORT, () => {
-  console.log(`Flight Surgeon on http://localhost:${PORT}  provider=${config.provider} model=${config.model || '(unset)'}`);
+  console.log(`Flight Surgeon on http://localhost:${PORT}  provider=${config.provider} model=${config.model || '(unset)'}  on-device=${offline.local.model}`);
   const p = configProblem();
   if (p) console.warn(`  ! ${p}`);
+  offline.startLinkCheck(config);
 });

@@ -6,7 +6,8 @@ export function caption(text) {
 }
 
 export function setModelBadge(health, reviewStatus) {
-  $('model').textContent = health.problem ? `⚠ ${health.problem}` : `cloud model: ${health.model}`;
+  const where = health.mode === 'local' ? `🔴 Mars mode · on-device model: ${health.local_model}` : `cloud model: ${health.model}`;
+  $('model').textContent = health.problem ? `⚠ ${health.problem}` : where;
   $('model').classList.toggle('warn', !!health.problem);
   $('review').textContent = `Protocol: ${reviewStatus}`;
 }
@@ -47,8 +48,9 @@ export function flash() {
   setTimeout(() => $('flash').classList.remove('on'), 150);
 }
 
-export function showLatency(ms) {
-  $('ai-time').textContent = ms == null ? '' : `AI coach answered in ${(ms / 1000).toFixed(1)} s`;
+export function showLatency(ms, mode) {
+  const where = mode === 'local' ? ' on this laptop' : '';
+  $('ai-time').textContent = ms == null ? '' : `AI coach answered${where} in ${(ms / 1000).toFixed(1)} s`;
 }
 
 export function renderEarth(msLeft) {
