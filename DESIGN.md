@@ -38,20 +38,26 @@ their meaning everywhere:
 
 - One filled (off-white) button per screen for the thing to do next, like **Check my work**.
   Choices are outlined.
-- The step card shows every step (done ones ticked, the current one lit), the step's instruction
-  as the headline, and the coach's latest note under it in its status color. Repeat replays the
-  instruction and turns into Stop while the coach talks.
-- A dashed frame says what the camera needs to see until you check.
+- The step card shows what to do now: the step title with a quiet "Step 2 of 4", the instruction
+  as the headline, and Repeat (an icon) next to Check. It is the only place a verdict shows on the
+  camera: a thin top edge and a small tag turn white for the hold-still count and the check, then
+  take the status color, and the protocol's pass line, correction or can't-tell line replaces the
+  instruction. The model's own reason goes to the chat only. After a failed check, "I did it, next
+  step" is a quiet text button.
+- For a custom injury, a dashed frame says what the camera needs to see until you check.
 - Restart takes a second tap; intake has Back.
-- The injuries list on the left shows each injury with its step and last message.
+- The injuries list on the left is a slim column with just + while there is one injury, and opens
+  to show each injury with its step and last message from the second one on.
 
 ## Earth chat
 
-- Crew messages: off-white bubbles on the right. Coach messages: gray bubbles on the left, with a
-  **View details** pill that opens the looping 3D arm for that step.
+- Crew messages: off-white bubbles on the right, only for typed or spoken questions. Coach
+  messages: gray bubbles on the left. The latest step instruction has a **View details** pill that
+  opens the looping 3D arm for that step.
 - Uplinks to Earth are cards: "Sending to Earth" with a short progress bar and minutes left, then
-  title and verdict (in the status color), the photo with a ring where the AI looked, one detail
-  sentence and small metadata.
+  title and verdict (in the status color), the photo with a ring where the AI looked, and one detail
+  sentence. A check's correction shows here once, not again as a coach message. Small metadata
+  only where it adds something; checks have none.
 - The chat box is a pill with a dictate mic and one round button: voice mode when empty, send
   once you type.
 
@@ -59,7 +65,7 @@ their meaning everywhere:
 
 - The "Sending to Earth" bar fills white as the message travels, and a fainter fill keeps filling the
   rest of the bar while it is in transit. It stops at "Received on Earth" and is off with reduced motion.
-- The mic and voice button pulse while listening, and "Thinking…" pulses while the coach answers.
+- Nothing pulses. The step card crossfades its text and recolors its tag and edge between states.
 
 ## Icons
 

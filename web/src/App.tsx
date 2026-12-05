@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, Camera01, Loading02 } from '@untitledui/icons'
+import { ArrowRight, Camera01 } from '@untitledui/icons'
 import { CaseList, type CaseSummary } from '@/components/Cases'
 import { ChatButton, Feed } from '@/components/Feed'
 import { Overlay } from '@/components/Overlay'
@@ -42,7 +42,6 @@ const medicalEvent = (id: number): FeedItem => ({
   tone: 'info',
   title: 'Medical event',
   text: 'Crew member injured, AI coach engaged.',
-  meta: 'Intake follows',
 })
 
 // Everything about one injury. Several can run side by side, each in its own chat.
@@ -544,14 +543,17 @@ export default function App() {
   const step = proto?.steps[index]
   // After a check, the card shows the verdict's line from the protocol in place of the instruction:
   // the pass line, the correction, or "can't see". It comes from the verdict, not the last thing
-  // said, so an answer in the chat never lands here. The hold-still count takes the tag while it runs.
+  // said, so an answer in the chat never lands here. The hold-still count and the check itself take
+  // the tag while they run, over the step's instruction.
   const correction = verdict.kind === 'fix' ? step?.fix : verdict.kind === 'unsure' ? proto?.cant_tell : undefined
   const failed = correction !== undefined
   const counting = countdown && countdown.id === current.id ? countdown.n : null
   const status: CardStatus | undefined =
     counting !== null
-      ? { tone: 'hold', word: `Hold still · ${counting}`, text: correction }
-      : verdict.kind === 'pass' && step
+      ? { tone: 'hold', word: `Hold still · ${counting}` }
+      : verdict.kind === 'checking'
+        ? { tone: 'checking', word: health?.mode === 'local' ? 'Checking · about 5 s' : 'Checking' }
+        : verdict.kind === 'pass' && step
         ? { tone: 'pass', word: 'Pass', text: step.pass }
         : verdict.kind === 'fix' && correction
           ? { tone: 'fix', word: 'Fix', text: correction }
@@ -625,15 +627,14 @@ export default function App() {
                 </TextButton>
               )}
               <BigButton variant="primary" onClick={onCheck} disabled={busy || countdown !== null} className="px-10 text-2xl">
-                {busy ? <Loading02 size={26} className="animate-spin" /> : <Camera01 size={26} />}{' '}
-                {busy ? (health?.mode === 'local' ? 'Checking, about 5 s' : 'Checking…') : failed ? 'Check again' : 'Check my work'}
+                <Camera01 size={26} /> {failed ? 'Check again' : 'Check my work'}
               </BigButton>
             </StepCard>
           )}
 
           {phase === 'stopped' && <ActionCard label="Stop" text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'} />}
           {phase === 'help' && (
-            <ActionCard label="Stop" text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'}>
+            <ActionCard label="Get help" text={caption} right={feedOpen ? 'right-[444px]' : 'right-6'}>
               <TextButton onClick={onOverride} disabled={busy} title="Only if you're sure. Earth is told you marked it done.">
                 I'm sure it's done, continue <ArrowRight size={22} />
               </TextButton>

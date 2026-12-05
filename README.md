@@ -9,12 +9,13 @@ This is a training tool, not clinical decision support. It runs on a cloud visio
 ## How it works
 
 The trainee presses **Call Earth**, which starts a 20-minute countdown for a reply from Earth.
-The app then reads out the first instruction and shows it in the step list on the left.
+The app then reads out the first instruction and shows it in the card at the bottom of the camera.
 
 After each step, the trainee presses **Check my work**. The browser takes a still photo from the
 webcam and sends it to our Node server, which asks the vision model a single yes/no question about
-that step. A "yes" shows a green PASS and moves on to the next step. A "no" shows a red FIX with
-the reason and reads out the correction. If the same step fails twice, the app tells the trainee
+that step. A "yes" turns the step card green with a short pass line and moves on to the next step.
+A "no" turns it red, swaps the instruction for the correction and reads it out; the model's reason
+goes to the chat. If the same step fails twice, the app tells the trainee
 to stop and get help. **Reset** starts over from step 1.
 
 The steps, the questions and everything the app says are written in `protocol/tourniquet.json`.
@@ -87,14 +88,14 @@ The app is at `/demo`.
 
 Custom injuries: picking "Something else" in intake asks the crew to describe the injury, and the AI writes 3 to 5 first-aid steps for it (no medicines or anything invasive), which the camera then checks like the tourniquet steps. Those steps are not reviewed by anyone medical, and the app says so on every step. They're saved in `logs/custom-protocols/`.
 
-Several injuries can run at once: a sidebar lists each one (where, who, which step, last message), **+** starts a new one at intake, and each keeps its own steps, checks and chat. Reset only restarts the one on screen.
+Several injuries can run at once: a sidebar lists each one (where, who, which step, last message), **New injury** starts one at intake, and each keeps its own steps, checks and chat. With a single injury the sidebar folds to a slim column with just +. Reset only restarts the one on screen.
 
 The app runs as one flow: a start page with a systems check (camera, network, cloud AI,
 on-device AI, Earth link), a short intake survey, then the camera page for Assess and Treat,
 and a hand-off record at the end. On the camera page a card at the bottom shows the current
 instruction and the Check button. A chat button on the camera page slides out the link to Earth:
 what the AI said, what the crew did, and every photo and finding sent to Earth, with a ring
-where the AI looked and a 20 minute travel time. Each coach instruction has a **View details**
+where the AI looked and a 20 minute travel time. The latest coach instruction has a **View details**
 button that opens a looping 3D arm showing how to do that step (three.js, bundled, works
 offline). In the chat box, the mic dictates a question (Whisper, on the laptop), and voice mode
 (the round button while the box is empty) listens hands-free, sends when you pause, and the coach

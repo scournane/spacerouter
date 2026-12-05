@@ -202,7 +202,7 @@ export function ActionCard({ label, text, children, right = 'right-6' }: { label
   return (
     <div className={cn('absolute bottom-6 left-6 flex flex-wrap items-center justify-end gap-x-6 gap-y-4 overflow-hidden rounded-[24px] border border-border bg-background px-7 pt-5 pb-6 transition-[right] duration-300 ease-(--ease-out-strong) motion-reduce:transition-none', right)}>
       <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-fix" />
-      <div className="min-w-[min(100%,440px)] flex-[1_1_440px]">
+      <div className="min-w-[min(100%,560px)] flex-[1_1_560px]">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-fix px-3 py-0.5 text-lg font-semibold text-foreground">
           <AlertTriangle size={18} /> {label}
         </span>
@@ -306,12 +306,14 @@ export function TextButton({ className, ...props }: React.ComponentProps<'button
   )
 }
 
-// hold: the "hold still" count before the photo. text, if set, takes the instruction's place.
-export type CardStatus = { tone: 'pass' | 'fix' | 'unsure' | 'hold'; word: string; text?: string }
+// hold: the "hold still" count before the photo; checking: waiting for the AI. Both are neutral.
+// text, if set, takes the instruction's place.
+export type CardStatus = { tone: 'pass' | 'fix' | 'unsure' | 'hold' | 'checking'; word: string; text?: string }
 
-const STATUS_TAG = { pass: 'bg-pass text-foreground', fix: 'bg-fix text-foreground', unsure: 'bg-unsure text-background', hold: 'bg-foreground text-background' } as const
-const STATUS_EDGE = { pass: 'bg-pass', fix: 'bg-fix', unsure: 'bg-unsure', hold: 'bg-foreground' } as const
-const STATUS_ICON = { pass: CheckCircle, fix: XCircle, unsure: HelpCircle, hold: Camera01 } as const
+const NEUTRAL_TAG = 'bg-foreground text-background'
+const STATUS_TAG = { pass: 'bg-pass text-foreground', fix: 'bg-fix text-foreground', unsure: 'bg-unsure text-background', hold: NEUTRAL_TAG, checking: NEUTRAL_TAG } as const
+const STATUS_EDGE = { pass: 'bg-pass', fix: 'bg-fix', unsure: 'bg-unsure', hold: 'bg-foreground', checking: 'bg-foreground' } as const
+const STATUS_ICON = { pass: CheckCircle, fix: XCircle, unsure: HelpCircle, hold: Camera01, checking: Loading02 } as const
 
 // The bottom card while treating, and the only place a verdict shows on the camera: the step title
 // and how far along you are (any number of steps), then the instruction and the actions on one row
@@ -355,7 +357,7 @@ export function StepCard({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-lg">
         {status && Icon && (
           <span key={status.tone} role="status" className={cn('animate-in fade-in flex items-center gap-1.5 rounded-full px-3 py-0.5 font-semibold tabular-nums duration-300', STATUS_TAG[status.tone])}>
-            <Icon size={18} /> {status.word}
+            <Icon size={18} className={cn(status.tone === 'checking' && 'animate-spin')} /> {status.word}
           </span>
         )}
         <span key={step?.id} className="animate-in fade-in font-medium text-muted-foreground duration-300">
@@ -377,7 +379,7 @@ export function StepCard({
         )}
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-end gap-x-6 gap-y-4">
-        <div className="min-w-[min(100%,440px)] flex-[1_1_440px]">
+        <div className="min-w-[min(100%,560px)] flex-[1_1_560px]">
           <div key={headline} className="animate-in fade-in slide-in-from-bottom-1 text-3xl leading-tight font-semibold text-pretty duration-300">
             {headline}
           </div>
