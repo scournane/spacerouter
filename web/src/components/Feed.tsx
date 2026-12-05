@@ -48,18 +48,24 @@ function Uplink({ item, now, live }: { item: FeedItem; now: number; live: boolea
   const mins = Math.ceil(left / 60_000)
   return (
     <div className="animate-in fade-in slide-in-from-bottom-2 rounded-(--radius) border border-border p-3 duration-300">
-      <div className="label flex items-center gap-2 text-xs text-muted-foreground">
-        <Icon size={14} className={TONE_COLOR[item.tone]} /> To Earth · {hhmmss(item.at)}
+      <div className="label flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
+        <Icon size={14} className={TONE_COLOR[item.tone]} />
+        {left > 0 ? (
+          <>
+            Sending to Earth
+            <span className="h-1 w-16 overflow-hidden rounded-full bg-border">
+              <span className="block h-full bg-foreground transition-[width] duration-1000" style={{ width: `${progress * 100}%` }} />
+            </span>
+            {mins} min
+          </>
+        ) : (
+          'Received on Earth'
+        )}
+        <span className="ml-auto">{hhmmss(item.at)}</span>
       </div>
       {item.image && <Shot src={item.image} point={item.point} tone={item.tone} />}
       <div className="mt-2 font-mono text-sm leading-snug whitespace-pre-line">
         <Typed text={item.text} live={live} />
-      </div>
-      <div className="mt-3 h-1 overflow-hidden rounded-full bg-border">
-        <div className="h-full bg-foreground transition-[width] duration-1000" style={{ width: `${progress * 100}%` }} />
-      </div>
-      <div className="mt-1 text-xs text-muted-foreground tabular-nums">
-        {left > 0 ? `Reaches Earth in ${mins} min` : 'Received on Earth'}
       </div>
     </div>
   )
@@ -123,10 +129,10 @@ export function Feed({ items, open, onClose }: { items: FeedItem[]; open: boolea
               key={item.id}
               className={cn(
                 'animate-in fade-in slide-in-from-bottom-2 max-w-[85%] rounded-(--radius) px-3 py-2 text-sm duration-300',
-                item.kind === 'crew' ? 'ml-auto bg-foreground text-background' : 'border border-border',
+                item.kind === 'crew' ? 'ml-auto border border-foreground' : 'border border-border',
               )}
             >
-              <div className={cn('label mb-0.5 text-[11px]', item.kind === 'crew' ? 'text-background/60' : 'text-muted-foreground')}>
+              <div className={cn('label mb-0.5 text-[11px]', 'text-muted-foreground')}>
                 {item.kind === 'crew' ? 'Crew' : 'Flight Surgeon'}
               </div>
               {item.text}
