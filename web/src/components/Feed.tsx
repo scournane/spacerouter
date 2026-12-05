@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowUp, CheckCircle, Cube01, HelpCircle, MessageChatSquare, Microphone01, Recording02, Send01, StopCircle, XClose, XCircle } from '@untitledui/icons'
-import { dictationSupported, startRecording, type Recording, type VoiceMode } from '@/lib/dictation'
+import type { VoiceMode } from '@/lib/dictation'
+import { dictate, joinText, speechSupported, type Dictation } from '@/lib/stt'
 import { EARTH_ONE_WAY_MIN, EARTH_ONE_WAY_MS } from '@/lib/earth'
 import { stopSpeech } from '@/lib/speech'
 import { cn } from '@/lib/utils'
@@ -119,13 +120,36 @@ export function ChatButton({ count, onClick }: { count: number; onClick: () => v
 // Type to the coach from the bottom of the feed. Empty sends are ignored; the button only
 // disables while an answer is on its way.
 // voice / onToggleVoice: hands-free mode lives in the app (the step card can switch it on too).
-function Composer({ onSend, sending, voice, onToggleVoice }: { onSend: (text: string) => void; sending: boolean; voice: VoiceMode; onToggleVoice: () => void }) {
+function Composer({
+  onSend,
+  sending,
+  voice,
+  onToggleVoice,
+  heard = '',
+  voiceNote = '',
+}: {
+  onSend: (text: string) => void
+  sending: boolean
+  voice: VoiceMode
+  onToggleVoice: () => void
+  heard?: string // hands-free: what it's hearing right now
+  voiceNote?: string // hands-free: why it stopped (mic blocked...)
+}) {
   const [text, setText] = useState('')
-  const [mic, setMic] = useState<'idle' | 'recording' | 'transcribing'>('idle')
-  const rec = useRef<Recording | null>(null)
+  const [mic, setMic] = useState<'idle' | 'starting' | 'recording' | 'transcribing'>('idle')
+  const [note, setNote] = useState('')
+  const dict = useRef<Dictation | null>(null)
+  const before = useRef('') // what was typed before the mic went on
   const input = useRef<HTMLInputElement>(null)
 
-  useEffect(() => () => rec.current?.cancel(), [])
+  useEffect(() => () => dict.current?.cancel(), [])
+
+  // A note (didn't catch that, mic blocked) clears itself after a few seconds.
+  useEffect(() => {
+    if (!note) return
+    const t = setTimeout(() => setNote(''), 6000)
+    return () => clearTimeout(t)
+  }, [note])
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -135,51 +159,69 @@ function Composer({ onSend, sending, voice, onToggleVoice }: { onSend: (text: st
     setText('')
   }
 
-  // Tap to talk, tap again to stop. The words land in the box to check or edit, like dictation.
+  // Tap to talk, tap again to stop. Words appear in the box while you talk, to check or edit.
   async function toggleMic() {
-    if (mic === 'transcribing') return
-    if (mic === 'recording') {
-      const r = rec.current
-      rec.current = null
-      setMic('transcribing')
-      const words = r ? await r.stop() : null
-      setMic('idle')
-      if (words) setText(t => (t.trim() ? `${t.trim()} ${words}` : words).slice(0, 300))
-      input.current?.focus()
-      return
-    }
+    if (mic === 'transcribing' || mic === 'starting') return
+    if (mic === 'recording') return dict.current?.stop()
+    stopSpeech() // so the mic doesn't hear the coach
+    setNote('')
+    before.current = text.trim()
+    setMic('starting')
     try {
-      stopSpeech() // so the mic doesn't hear the coach
-      rec.current = await startRecording()
-      setMic('recording')
+      dict.current = await dictate({
+        onText: t => setText(joinText(before.current, t).slice(0, 300)),
+        onTranscribing: () => setMic('transcribing'),
+        onDone: (t, error) => {
+          dict.current = null
+          setMic('idle')
+          setText(joinText(before.current, t).slice(0, 300))
+          if (error) setNote(error)
+          else if (!t) setNote("Didn't catch that. Tap the mic and try again.")
+          input.current?.focus()
+        },
+      })
+      setMic(m => (m === 'starting' ? 'recording' : m))
     } catch {
-      setMic('idle') // mic blocked or missing: typing still works
+      setMic('idle')
+      setNote('Chrome is blocking the microphone. Allow it from the icon in the address bar, then try again.')
     }
   }
 
   const placeholder =
-    voice === 'hearing'
-      ? 'Hearing you…'
-      : voice === 'transcribing'
-        ? 'Writing it down…'
-        : voice !== 'off'
-          ? sending
-            ? 'Getting the answer…'
-            : 'Voice mode on · just talk'
-          : mic === 'recording'
-            ? 'Listening… tap the mic to stop'
-            : mic === 'transcribing'
-              ? 'Writing it down…'
-              : 'Ask the coach…'
+    voice !== 'off'
+      ? heard
+        ? `“${heard}”`
+        : voice === 'hearing'
+          ? 'Hearing you…'
+          : voice === 'transcribing'
+            ? 'Writing it down…'
+            : voice === 'starting'
+              ? 'Starting the mic…'
+              : sending
+                ? 'Getting the answer…'
+                : 'Listening. Just talk.'
+      : mic === 'starting'
+        ? 'Starting the mic…'
+        : mic === 'recording'
+          ? 'Listening… tap the mic when you’re done'
+          : mic === 'transcribing'
+            ? 'Writing it down…'
+            : 'Ask the coach…'
   const ghost =
     'flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[scale,background-color,color] duration-150 ease-(--ease-out-strong) hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-solid active:scale-[0.92] disabled:opacity-40 motion-reduce:transition-none'
   const circle =
     'flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-[scale,opacity] duration-150 ease-(--ease-out-strong) hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground focus-visible:outline-solid active:scale-[0.92] disabled:opacity-40 motion-reduce:transition-none'
-  const canDictate = dictationSupported()
+  const canDictate = speechSupported()
   const typed = text.trim().length > 0
+  const shown = note || voiceNote
 
   return (
     <form onSubmit={submit} className="px-3 pt-1 pb-3">
+      {shown && (
+        <p role="status" className="animate-in fade-in mb-2 px-2 text-sm text-unsure duration-200">
+          {shown}
+        </p>
+      )}
       <label htmlFor="ask-coach" className="sr-only">
         Ask the coach
       </label>
@@ -201,9 +243,9 @@ function Composer({ onSend, sending, voice, onToggleVoice }: { onSend: (text: st
           <button
             type="button"
             onClick={toggleMic}
-            disabled={mic === 'transcribing'}
+            disabled={mic === 'transcribing' || mic === 'starting'}
             aria-pressed={mic === 'recording'}
-            aria-label={mic === 'recording' ? 'Stop and transcribe' : 'Talk instead of typing'}
+            aria-label={mic === 'recording' ? 'Stop talking' : 'Talk instead of typing'}
             title="Dictate"
             className={cn(ghost, mic === 'recording' && 'bg-foreground text-background hover:bg-foreground hover:text-background')}
           >
@@ -270,6 +312,8 @@ export function Feed({
   details,
   voice = 'off',
   onToggleVoice = () => {},
+  heard = '',
+  voiceNote = '',
 }: {
   items: FeedItem[]
   open: boolean
@@ -279,6 +323,8 @@ export function Feed({
   details?: Details
   voice?: VoiceMode
   onToggleVoice?: () => void
+  heard?: string
+  voiceNote?: string
 }) {
   const [now, setNow] = useState(() => Date.now())
   const [shown, setShown] = useState<number | null>(null)
@@ -347,7 +393,7 @@ export function Feed({
           </div>
         )}
       </div>
-      {onSend && <Composer onSend={onSend} sending={sending} voice={voice} onToggleVoice={onToggleVoice} />}
+      {onSend && <Composer onSend={onSend} sending={sending} voice={voice} onToggleVoice={onToggleVoice} heard={heard} voiceNote={voiceNote} />}
     </aside>
   )
 }

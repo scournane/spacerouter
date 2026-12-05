@@ -337,10 +337,12 @@ export function StepCard({
   badge,
   voice = 'off',
   onToggleVoice,
+  status,
 }: {
   badge?: string
   voice?: VoiceMode
   onToggleVoice?: () => void
+  status?: { text: string; live: boolean } // what's happening with the voice right now
   steps: Step[]
   index: number
   note?: string
@@ -400,15 +402,11 @@ export function StepCard({
               {note}
             </div>
           )}
-          <div className="mt-3 text-base text-muted-foreground" aria-live="polite">
-            {voice === 'hearing'
-              ? 'Hearing you…'
-              : voice === 'transcribing'
-                ? 'Writing it down…'
-                : voice !== 'off'
-                  ? 'Listening. Say “check” when you’re ready, or “repeat”.'
-                  : 'Press Space to check. Turn on hands-free to say “check” instead.'}
-          </div>
+          {status && (
+            <div className={cn('mt-3 text-base', status.live ? 'font-medium text-foreground' : 'text-muted-foreground')} aria-live="polite">
+              {status.text}
+            </div>
+          )}
         </div>
         <button
           type="button"

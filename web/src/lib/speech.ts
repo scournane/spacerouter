@@ -8,7 +8,7 @@
 import { EARTH_ONE_WAY_MIN } from '@/lib/earth'
 import type { Protocol } from '@/types'
 
-const RENDER_WAIT_MS = 2500 // longest a new line waits for Kokoro before the system voice takes it
+const RENDER_WAIT_MS = 1500 // longest a new line waits for Kokoro before the system voice takes it
 
 let voice: SpeechSynthesisVoice | null = null
 let unlocked = false
@@ -109,7 +109,7 @@ const maxMs = (text: string) => 1500 + text.split(/\s+/).length * 450
 // transcribes the coach's own voice.
 let talking = 0
 let quietAt = 0
-export const isSpeaking = () => talking > 0 || performance.now() < quietAt + 600
+export const isSpeaking = () => talking > 0 || performance.now() < quietAt + 350
 
 // The screen shows when the coach is talking (with Stop), like a voice assistant's light.
 const listeners = new Set<(speaking: boolean) => void>()

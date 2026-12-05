@@ -1,5 +1,6 @@
-// Dictation for the chat box: record from the mic, then transcribe on this laptop with Whisper
-// (see stt.worker.ts). The model loads in the background when the app opens.
+// The fallback speech-to-text path (stt.ts picks it only when Chrome's own recognition can't run):
+// record from the mic and transcribe with Moonshine in a worker (stt.worker.ts). The worker
+// starts on first use, so nothing downloads unless it's needed.
 
 let worker: Worker | null = null
 let failed = false
@@ -8,31 +9,33 @@ const waiting = new Map<number, (text: string | null) => void>()
 
 function fail(reason: unknown) {
   failed = true
-  console.warn('[dictation] Whisper unavailable.', reason)
+  console.warn('[speech] Moonshine unavailable.', reason)
   for (const done of waiting.values()) done(null)
   waiting.clear()
 }
 
-try {
-  worker = new Worker(new URL('./stt.worker.ts', import.meta.url), { type: 'module' })
-  worker.onmessage = e => {
-    const m = e.data
-    if (m.type === 'ready') console.info('[dictation] Whisper ready')
-    else if (m.type === 'failed') fail(m.error)
-    else if (m.type === 'text') {
-      const done = waiting.get(m.id)
-      waiting.delete(m.id)
-      done?.(m.error ? null : m.text)
+function ensureWorker() {
+  if (worker || failed) return
+  try {
+    worker = new Worker(new URL('./stt.worker.ts', import.meta.url), { type: 'module' })
+    worker.onmessage = e => {
+      const m = e.data
+      if (m.type === 'ready') console.info(`[speech] Moonshine ready on ${m.device}`)
+      else if (m.type === 'failed') fail(m.error)
+      else if (m.type === 'text') {
+        const done = waiting.get(m.id)
+        waiting.delete(m.id)
+        done?.(m.error ? null : m.text)
+      }
     }
+    worker.onerror = e => fail(e.message)
+  } catch (err) {
+    fail(err)
   }
-  worker.onerror = e => fail(e.message)
-} catch (err) {
-  fail(err)
 }
 
-export const dictationSupported = () => !failed && !!worker && !!navigator.mediaDevices?.getUserMedia
 
-// Whisper wants 16 kHz mono. Decoding through a 16 kHz AudioContext resamples for free.
+// The model wants 16 kHz mono. Decoding through a 16 kHz AudioContext resamples for free.
 async function toPcm(blob: Blob): Promise<Float32Array> {
   const ctx = new AudioContext({ sampleRate: 16_000 })
   try {
@@ -43,7 +46,24 @@ async function toPcm(blob: Blob): Promise<Float32Array> {
   }
 }
 
+// What these models tend to "hear" in noise or silence.
+const JUNK = /^(thank you\.?|thanks for watching\.?|you\.?|bye\.?|\.+|okay\.?|uh+\.?|um+\.?)$/i
+const clean = (text: string | null) => {
+  const t = (text ?? '').trim()
+  if (!t || /^\[.*\]$|^\(.*\)$/.test(t) || JUNK.test(t)) return null
+  if (/\b(\w+)(?:[\s,.]+\1\b){3,}/i.test(t)) return null // the same word 4+ times: a model loop, not speech
+  return t
+}
+
 function transcribe(pcm: Float32Array): Promise<string | null> {
+  ensureWorker()
+  // Quiet speakers and far mics come through faint; bring the peak up so the model hears them.
+  let peak = 0
+  for (const v of pcm) peak = Math.max(peak, Math.abs(v))
+  if (peak > 0.003 && peak < 0.6) {
+    const gain = 0.8 / peak
+    for (let i = 0; i < pcm.length; i++) pcm[i] *= gain
+  }
   return new Promise(resolve => {
     if (!worker || failed) return resolve(null)
     const id = ++nextId
@@ -56,6 +76,7 @@ export type Recording = { stop: () => Promise<string | null>; cancel: () => void
 
 // Starts recording. stop() ends it and resolves with the transcript (null if nothing came out).
 export async function startRecording(): Promise<Recording> {
+  ensureWorker() // start loading while they talk
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
   const rec = new MediaRecorder(stream)
   const chunks: Blob[] = []
@@ -73,8 +94,7 @@ export async function startRecording(): Promise<Recording> {
       await stopped
       if (!chunks.length) return null
       try {
-        const text = await transcribe(await toPcm(new Blob(chunks, { type: rec.mimeType })))
-        return text && !/^\[.*\]$|^\(.*\)$/.test(text) ? text : null // drop "[BLANK_AUDIO]" and "(silence)"
+        return clean(await transcribe(await toPcm(new Blob(chunks, { type: rec.mimeType }))))
       } catch {
         return null
       }
@@ -93,17 +113,16 @@ export type VoiceMode = 'off' | 'starting' | VoiceState
 const RATE = 16_000
 const FRAME = 1024 // 64 ms at 16 kHz
 const START_FRAMES = 3 // about 0.2 s of speech to start a turn
-const END_FRAMES = 13 // about 0.8 s of quiet ends it
+const END_FRAMES = 11 // about 0.7 s of quiet ends it
 const MAX_FRAMES = 235 // 15 s cap per turn
 const MIN_SECONDS = 0.5
-// Whisper's usual guesses on background noise.
-const JUNK = /^(thank you\.?|thanks for watching\.?|you\.?|bye\.?|\.+|okay\.?)$/i
 
 export async function startVoiceMode(
   onText: (text: string) => void,
   onState: (s: VoiceState) => void,
   busy: () => boolean,
 ): Promise<() => void> {
+  ensureWorker()
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   })
@@ -139,11 +158,10 @@ export async function startVoiceMode(
     frames.forEach((f, i) => pcm.set(f, i * FRAME))
     transcribing = true
     set('transcribing')
-    const text = await transcribe(pcm).catch(() => null)
+    const text = clean(await transcribe(pcm).catch(() => null))
     transcribing = false
     set('listening')
-    const clean = text?.trim() ?? ''
-    if (!stopped && clean.length > 1 && !/^\[.*\]$|^\(.*\)$/.test(clean) && !JUNK.test(clean)) onText(clean.slice(0, 300))
+    if (!stopped && text && text.length > 1) onText(text.slice(0, 300))
   }
 
   proc.onaudioprocess = e => {
