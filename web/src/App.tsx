@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera01, CheckCircle, XCircle } from '@untitledui/icons'
-import { Feed } from '@/components/Feed'
+import { Camera01 } from '@untitledui/icons'
+import { ChatButton, Feed } from '@/components/Feed'
 import {
   ActionCard,
   BigButton,
   CONNECT_ICONS,
-  ConnectScreen,
   Handoff,
-  Intro,
+  IntakePage,
+  StartPage,
   TopBar,
   VerdictBanner,
   type CheckState,
@@ -24,7 +24,7 @@ const VERDICT_WORD = { yes: 'PASS', no: 'FIX', cant_tell: 'UNCLEAR' } as const
 export default function App() {
   const [protocol, setProtocol] = useState<Protocol | null>(null)
   const [health, setHealth] = useState<Health | null>(null)
-  const [phase, setPhase] = useState<Phase>('connect')
+  const [phase, setPhase] = useState<Phase>('start')
   const [index, setIndex] = useState(0)
   const [verdict, setVerdict] = useState<Verdict>({ kind: 'idle' })
   const [caption, setCaption] = useState('')
@@ -33,6 +33,8 @@ export default function App() {
   const [summary, setSummary] = useState('')
   const [feed, setFeed] = useState<FeedItem[]>([])
   const [feedOpen, setFeedOpen] = useState(false)
+  const [intakeIndex, setIntakeIndex] = useState(0)
+  const [answers, setAnswers] = useState<{ question: string; answer: string }[]>([])
   const [online, setOnline] = useState(() => navigator.onLine)
   const [shownRows, setShownRows] = useState(0)
   const [connectStartedAt, setConnectStartedAt] = useState(() => Date.now())
@@ -70,7 +72,7 @@ export default function App() {
 
   // Systems check: reveal one row at a time so the screen reads as checks running in order.
   useEffect(() => {
-    if (phase !== 'connect') return
+    if (phase !== 'start') return
     const timer = setInterval(() => {
       setShownRows(n => Math.min(5, n + 1))
       setTick(t => t + 1)
@@ -91,8 +93,8 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey)
   })
 
-  function post(kind: FeedItem['kind'], text: string, tone: Tone = 'info', image?: string | null) {
-    const item = { id: ++feedId.current, kind, text, at: Date.now(), tone, image }
+  function post(kind: FeedItem['kind'], text: string, tone: Tone = 'info', image?: string | null, point?: [number, number] | null) {
+    const item = { id: ++feedId.current, kind, text, at: Date.now(), tone, image, point }
     setFeed(list => [...list, item])
   }
 
@@ -144,30 +146,35 @@ export default function App() {
   const settled = allShown && rows.every(r => r.state !== 'checking')
   const aiReady = cloudRow === 'ok' || localRow === 'ok'
   const connectVerdict = !settled ? null : cloudRow === 'ok' ? 'Online' : localRow === 'ok' ? 'Mars mode' : 'No AI reachable'
+  const startReady = settled && aiReady && cameraRow === 'ok'
 
   // ---- Run ----
-  function onBegin() {
+  function onStart() {
     unlockSpeech()
     if (!protocol) return
-    setFeedOpen(true)
-    post('earth', 'MEDICAL EVENT\nCrew member injured. AI coach engaged on Mars.\nLive updates follow.')
-    setPhase('triage')
-    say(`Earth has been alerted. Messages take ${EARTH_ONE_WAY_MIN} minutes, so I'll work with you now. ${protocol.triage.question}`)
+    post('earth', 'MEDICAL EVENT\nCrew member injured. AI coach engaged on Mars.\nIntake follows.')
+    setPhase('intake')
+    setIntakeIndex(0)
+    setAnswers([])
   }
 
-  function onTriage(yes: boolean) {
+  function onAnswer(option: { label: string; stop?: boolean }) {
     if (!protocol) return
-    post('crew', yes ? 'Yes, heavy bleeding from a limb.' : 'No.')
-    if (!yes) {
-      post('earth', 'ASSESSMENT\nNo heavy limb bleeding reported.\nOutside this protocol. Crew told to get help.', 'unsure')
+    const q = protocol.intake[intakeIndex]
+    const next = [...answers, { question: q.question, answer: option.label }]
+    setAnswers(next)
+    post('crew', `${q.question} ${option.label}.`)
+    if (option.stop) {
+      post('earth', `INTAKE\n${next.map(a => `${a.question} ${a.answer}`).join('\n')}\nOutside this protocol. Crew told to get help.`, 'unsure')
       setPhase('stopped')
-      say(protocol.triage.no)
+      say(protocol.intake_stop)
       return
     }
-    post('earth', 'ASSESSMENT\nHeavy bleeding from a limb, reported by crew.\nProtocol selected: tourniquet.')
+    if (intakeIndex < protocol.intake.length - 1) return setIntakeIndex(intakeIndex + 1)
+    post('earth', `INTAKE\n${next.map(a => `${a.question} ${a.answer}`).join('\n')}\nProtocol selected: tourniquet.`)
     setPhase('running')
     setIndex(0)
-    say(protocol.steps[0].say)
+    say(`Earth has the intake. Messages take ${EARTH_ONE_WAY_MIN} minutes, so I'll work with you now. ${protocol.steps[0].say}`)
   }
 
   async function onCheck() {
@@ -206,6 +213,7 @@ export default function App() {
         .join('\n'),
       tone,
       image,
+      r.point,
     )
 
     if (r.answer === 'yes') {
@@ -255,7 +263,9 @@ export default function App() {
   function onReset() {
     stopSpeech()
     run.current = { id: crypto.randomUUID(), strikes: {}, fixes: 0, busy: false }
-    setPhase('connect')
+    setPhase('start')
+    setIntakeIndex(0)
+    setAnswers([])
     setShownRows(0)
     setConnectStartedAt(Date.now())
     setIndex(0)
@@ -271,11 +281,11 @@ export default function App() {
   const step = protocol?.steps[index]
   const treatSteps = protocol?.steps.filter(s => s.phase === 'treat') ?? []
   const stage =
-    phase === 'connect' || phase === 'intro'
+    phase === 'start' || phase === 'intake'
       ? null
       : phase === 'done'
         ? 2
-        : phase === 'triage' || step?.phase === 'assess'
+        : step?.phase === 'assess'
           ? 0
           : 1
   const stepLabel =
@@ -288,9 +298,6 @@ export default function App() {
       <TopBar
         stage={stage}
         health={health}
-        feedCount={feed.filter(i => i.kind === 'earth').length}
-        feedOpen={feedOpen}
-        onToggleFeed={() => setFeedOpen(o => !o)}
         onToggleMars={toggleMars}
         onReset={onReset}
       />
@@ -300,17 +307,6 @@ export default function App() {
           <video ref={camera.videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
 
           <VerdictBanner verdict={verdict} />
-
-          {phase === 'triage' && protocol && (
-            <ActionCard label="Assess" text={protocol.triage.question}>
-              <BigButton onClick={() => onTriage(true)}>
-                <CheckCircle size={24} /> Yes
-              </BigButton>
-              <BigButton onClick={() => onTriage(false)}>
-                <XCircle size={24} /> No
-              </BigButton>
-            </ActionCard>
-          )}
 
           {phase === 'running' && (
             <ActionCard label={stepLabel} text={caption}>
@@ -324,20 +320,29 @@ export default function App() {
 
           {phase === 'done' && <Handoff summary={summary} uplinks={feed.filter(i => i.kind === 'earth')} checks={checks} />}
 
-          {phase === 'intro' && <Intro onBegin={onBegin} />}
+          {!['start', 'intake'].includes(phase) && (
+            <>
+              <ChatButton count={feed.filter(i => i.kind === 'earth').length} onClick={() => setFeedOpen(o => !o)} />
+              <Feed items={feed} open={feedOpen} onClose={() => setFeedOpen(false)} />
+            </>
+          )}
 
-          {phase === 'connect' && (
-            <ConnectScreen
-              rows={rows}
-              shown={shownRows}
-              verdict={connectVerdict}
-              canContinue={settled && aiReady && cameraRow === 'ok'}
-              onContinue={() => setPhase('intro')}
+          {phase === 'intake' && protocol && (
+            <IntakePage
+              question={protocol.intake[intakeIndex].question}
+              options={protocol.intake[intakeIndex].options}
+              index={intakeIndex}
+              total={protocol.intake.length}
+              answers={answers}
+              onAnswer={onAnswer}
             />
+          )}
+
+          {phase === 'start' && (
+            <StartPage rows={rows} shown={shownRows} status={connectVerdict} ready={startReady} onStart={onStart} />
           )}
         </main>
 
-        {feedOpen && <Feed items={feed} onClose={() => setFeedOpen(false)} />}
       </div>
     </div>
   )

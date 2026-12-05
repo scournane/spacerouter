@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle, HelpCircle, Send01, XClose, XCircle } from '@untitledui/icons'
+import { CheckCircle, HelpCircle, MessageChatSquare, Send01, XClose, XCircle } from '@untitledui/icons'
 import { EARTH_ONE_WAY_MS } from '@/lib/earth'
 import { cn } from '@/lib/utils'
 import type { FeedItem } from '@/types'
@@ -24,6 +24,23 @@ function Typed({ text, live }: { text: string; live: boolean }) {
   )
 }
 
+// The photo sent to Earth, mirrored like the live camera, with a ring where the AI looked.
+function Shot({ src, point, tone }: { src: string; point?: [number, number] | null; tone: FeedItem['tone'] }) {
+  return (
+    <div className="relative mt-2 overflow-hidden rounded-(--radius)">
+      <img src={src} alt="" className="aspect-video w-full -scale-x-100 object-cover" />
+      {point && (
+        <span
+          className={cn('absolute size-14 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px]', RING_COLOR[tone])}
+          style={{ left: `${(1 - point[0]) * 100}%`, top: `${point[1] * 100}%` }}
+        />
+      )}
+    </div>
+  )
+}
+
+const RING_COLOR = { info: 'border-foreground', pass: 'border-pass', fix: 'border-fix', unsure: 'border-unsure' } as const
+
 function Uplink({ item, now, live }: { item: FeedItem; now: number; live: boolean }) {
   const Icon = TONE_ICON[item.tone]
   const progress = Math.min(1, (now - item.at) / EARTH_ONE_WAY_MS)
@@ -34,7 +51,7 @@ function Uplink({ item, now, live }: { item: FeedItem; now: number; live: boolea
       <div className="label flex items-center gap-2 text-xs text-muted-foreground">
         <Icon size={14} className={TONE_COLOR[item.tone]} /> To Earth · {hhmmss(item.at)}
       </div>
-      {item.image && <img src={item.image} alt="" className="mt-2 aspect-video w-full rounded-(--radius) -scale-x-100 object-cover" />}
+      {item.image && <Shot src={item.image} point={item.point} tone={item.tone} />}
       <div className="mt-2 font-mono text-sm leading-snug whitespace-pre-line">
         <Typed text={item.text} live={live} />
       </div>
@@ -48,7 +65,26 @@ function Uplink({ item, now, live }: { item: FeedItem; now: number; live: boolea
   )
 }
 
-export function Feed({ items, onClose }: { items: FeedItem[]; onClose: () => void }) {
+export function ChatButton({ count, onClick }: { count: number; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Open the link to Earth"
+      className="absolute top-6 right-6 flex size-16 items-center justify-center rounded-full border-2 border-foreground bg-black/80 transition-[scale] duration-150 ease-(--ease-out-strong) hover:bg-black active:scale-[0.95]"
+    >
+      <MessageChatSquare size={28} />
+      {count > 0 && (
+        <span className="absolute -top-1 -right-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-foreground px-1.5 text-sm font-semibold text-background tabular-nums">
+          {count}
+        </span>
+      )}
+    </button>
+  )
+}
+
+// Slides in over the right side of the camera page.
+export function Feed({ items, open, onClose }: { items: FeedItem[]; open: boolean; onClose: () => void }) {
   const [now, setNow] = useState(() => Date.now())
   const end = useRef<HTMLDivElement>(null)
 
@@ -59,12 +95,18 @@ export function Feed({ items, onClose }: { items: FeedItem[]; onClose: () => voi
 
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [items.length])
+  }, [items.length, open])
 
   const lastEarth = [...items].reverse().find(i => i.kind === 'earth')?.id
 
   return (
-    <aside className="flex w-[400px] shrink-0 flex-col border-l">
+    <aside
+      className={cn(
+        'absolute inset-y-0 right-0 z-20 flex w-[420px] flex-col border-l bg-black/95 transition-transform duration-300 ease-(--ease-out-strong)',
+        open ? 'translate-x-0' : 'pointer-events-none translate-x-full',
+      )}
+      aria-hidden={!open}
+    >
       <div className="flex items-center gap-2 border-b px-4 py-3">
         <span className="label">Link to Earth</span>
         <span className="text-sm text-muted-foreground">· 20 min each way</span>

@@ -9,10 +9,67 @@
     "tourniquet": "A brightly colored strap.",
     "camera": "Whole prop arm across the frame, glove and both ends visible."
   },
-  "triage": {
-    "question": "Is there heavy bleeding from an arm or leg?",
-    "no": "This training covers heavy bleeding from a limb only. Get help from someone trained."
-  },
+  "intake": [
+    {
+      "id": "patient",
+      "question": "Who is injured?",
+      "options": [
+        {
+          "label": "A crewmate"
+        },
+        {
+          "label": "Me"
+        }
+      ]
+    },
+    {
+      "id": "what",
+      "question": "What happened?",
+      "options": [
+        {
+          "label": "Heavy bleeding from an arm or leg"
+        },
+        {
+          "label": "Something else",
+          "stop": true
+        }
+      ]
+    },
+    {
+      "id": "where",
+      "question": "Where is the bleeding?",
+      "options": [
+        {
+          "label": "Left arm"
+        },
+        {
+          "label": "Right arm"
+        },
+        {
+          "label": "Left leg"
+        },
+        {
+          "label": "Right leg"
+        }
+      ]
+    },
+    {
+      "id": "when",
+      "question": "When did it start?",
+      "options": [
+        {
+          "label": "Just now"
+        },
+        {
+          "label": "In the last 10 minutes"
+        },
+        {
+          "label": "Longer ago"
+        }
+      ]
+    }
+  ],
+  "intake_stop": "This training covers heavy bleeding from an arm or leg only. Get help from someone trained.",
   "steps": [
     {
       "id": "assess",

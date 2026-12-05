@@ -11,7 +11,8 @@ export type Step = {
 export type Protocol = {
   title: string
   review_status: string
-  triage: { question: string; no: string }
+  intake: { id: string; question: string; options: { label: string; stop?: boolean }[] }[]
+  intake_stop: string
   steps: Step[]
   done: { say: string; after_care: string[] }
   get_help: string
@@ -29,6 +30,7 @@ export type CheckResult = {
   ms: number | null
   model?: string
   mode?: 'cloud' | 'local'
+  point?: [number, number] | null
 }
 
 export type Health = {
@@ -42,7 +44,7 @@ export type Health = {
   local_model?: string
 }
 
-export type Phase = 'connect' | 'intro' | 'triage' | 'running' | 'help' | 'stopped' | 'done'
+export type Phase = 'start' | 'intake' | 'running' | 'help' | 'stopped' | 'done'
 
 export type VerdictKind = 'idle' | 'checking' | 'pass' | 'fix' | 'unsure' | 'help' | 'done'
 
@@ -53,4 +55,4 @@ export type RunCheck = { stepTitle: string; answer: Answer; reason: string; imag
 export type Tone = 'info' | 'pass' | 'fix' | 'unsure'
 
 // One line in the live feed: what the AI said, what the crew did, or an update sent to Earth.
-export type FeedItem = { id: number; kind: 'ai' | 'crew' | 'earth'; text: string; at: number; tone: Tone; image?: string | null }
+export type FeedItem = { id: number; kind: 'ai' | 'crew' | 'earth'; text: string; at: number; tone: Tone; image?: string | null; point?: [number, number] | null }

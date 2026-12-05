@@ -7,7 +7,6 @@ import {
   Globe02,
   HelpCircle,
   Loading02,
-  MessageChatSquare,
   RefreshCcw01,
   Send01,
   Signal01,
@@ -31,17 +30,11 @@ const PHASES = ['Assess', 'Treat', 'Hand off'] as const
 export function TopBar({
   stage,
   health,
-  feedCount,
-  feedOpen,
-  onToggleFeed,
   onToggleMars,
   onReset,
 }: {
   stage: number | null
   health: Health | null
-  feedCount: number
-  feedOpen: boolean
-  onToggleFeed: () => void
   onToggleMars: () => void
   onReset: () => void
 }) {
@@ -86,14 +79,6 @@ export function TopBar({
           {local ? 'Mars mode · on-device AI' : 'Cloud AI'}
         </Tag>
       </button>
-      {stage !== null && (
-        <button type="button" onClick={onToggleFeed}>
-          <Tag className={cn(feedOpen ? 'border-foreground text-foreground' : 'text-muted-foreground')}>
-            <MessageChatSquare size={16} /> Earth link
-            {feedCount > 0 && <span className="rounded-sm bg-foreground px-1.5 text-xs text-background tabular-nums">{feedCount}</span>}
-          </Tag>
-        </button>
-      )}
       <button type="button" onClick={onReset} className="label flex items-center gap-2 text-muted-foreground hover:text-foreground">
         <RefreshCcw01 size={16} /> Reset
       </button>
@@ -102,92 +87,113 @@ export function TopBar({
 }
 
 export type CheckState = 'checking' | 'ok' | 'off' | 'fail'
+export type CheckRowData = { icon: typeof Wifi; label: string; state: CheckState; detail: string }
 
-function CheckRow({ icon: Icon, label, state, detail }: { icon: typeof Wifi; label: string; state: CheckState; detail: string }) {
-  return (
-    <li className="animate-in fade-in slide-in-from-left-2 flex items-center gap-4 border-b border-border py-4 duration-500">
-      <Icon size={26} className="text-muted-foreground" />
-      <span className="label w-56 text-lg">{label}</span>
-      <span className={cn('flex-1 text-lg', state === 'ok' ? 'text-foreground' : state === 'checking' ? 'text-muted-foreground' : 'text-unsure')}>
-        {detail}
-      </span>
-      {state === 'checking' ? (
-        <Loading02 size={26} className="animate-spin text-muted-foreground" />
-      ) : state === 'ok' ? (
-        <CheckCircle size={26} className="text-pass" />
-      ) : state === 'off' ? (
-        <AlertTriangle size={26} className="text-unsure" />
-      ) : (
-        <XCircle size={26} className="text-fix" />
-      )}
-    </li>
-  )
+export const CONNECT_ICONS = { camera: Camera01, network: Wifi, cloud: Globe02, local: CpuChip01, earth: Send01 }
+
+function StatusIcon({ state }: { state: CheckState }) {
+  if (state === 'checking') return <Loading02 size={22} className="animate-spin text-muted-foreground" />
+  if (state === 'ok') return <CheckCircle size={22} className="text-pass" />
+  if (state === 'off') return <AlertTriangle size={22} className="text-unsure" />
+  return <XCircle size={22} className="text-fix" />
 }
 
-export function ConnectScreen({
+// The page before the camera: what this is, and a vertical timeline of systems coming up.
+export function StartPage({
   rows,
   shown,
-  verdict,
-  canContinue,
-  onContinue,
+  status,
+  ready,
+  onStart,
 }: {
-  rows: { icon: typeof Wifi; label: string; state: CheckState; detail: string }[]
+  rows: CheckRowData[]
   shown: number
-  verdict: string | null
-  canContinue: boolean
-  onContinue: () => void
+  status: string | null
+  ready: boolean
+  onStart: () => void
 }) {
   return (
-    <div className="absolute inset-0 flex flex-col justify-center bg-black/90 px-14">
-      <div className="w-full max-w-[760px]">
+    <div className="absolute inset-0 grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-center gap-16 bg-black px-16">
+      <div className="max-w-[620px]">
+        <div className="text-[64px] leading-none font-bold tracking-[0.02em] uppercase">Flight Surgeon</div>
+        <p className="mt-6 text-2xl leading-snug">
+          Flight Surgeon watches your hands through the camera and checks each step as you treat an injury.
+          If something is off, it tells you how to fix it right away, and it keeps doctors on Earth updated as you work.
+        </p>
+        <BigButton onClick={onStart} disabled={!ready} className="mt-12 px-12 text-2xl">
+          {ready ? 'Start' : 'Preparing…'}
+        </BigButton>
+      </div>
+
+      <div>
         <div className="label flex items-center gap-3 text-muted-foreground">
-          {!verdict && <Loading02 size={18} className="animate-spin" />}
-          Systems check
+          {!status && <Loading02 size={16} className="animate-spin" />}
+          {status ?? 'Systems check'}
         </div>
-        <div className="mt-2 text-[48px] leading-none font-bold tracking-[0.02em] uppercase">
-          {verdict ?? 'Connecting'}
-        </div>
-        <ol className="mt-8">
+        <ol className="relative mt-6 ml-3 border-l border-border">
           {rows.slice(0, shown).map(r => (
-            <CheckRow key={r.label} {...r} />
+            <li key={r.label} className="animate-in fade-in slide-in-from-left-2 relative pb-7 pl-9 duration-500">
+              <span className="absolute -left-[12px] top-0.5 bg-black">
+                <StatusIcon state={r.state} />
+              </span>
+              <div className="label flex items-center gap-2 text-lg">
+                <r.icon size={18} className="text-muted-foreground" /> {r.label}
+              </div>
+              <div className={cn('mt-1 text-lg', r.state === 'ok' ? 'text-foreground' : r.state === 'checking' ? 'text-muted-foreground' : 'text-unsure')}>
+                {r.detail}
+              </div>
+            </li>
           ))}
         </ol>
-        {canContinue && (
-          <BigButton onClick={onContinue} className="animate-in fade-in mt-10 px-12 text-2xl duration-500">
-            Continue
-          </BigButton>
-        )}
       </div>
     </div>
   )
 }
 
-export const CONNECT_ICONS = { camera: Camera01, network: Wifi, cloud: Globe02, local: CpuChip01, earth: Send01 }
-
-export function Intro({ onBegin }: { onBegin: () => void }) {
-  const lines = [
-    ['Assess', 'Show the injury. The AI works out what it is with you.'],
-    ['Treat', 'Follow each step. The AI checks your hands and corrects you the moment something is off.'],
-    ['Earth', 'Every photo and finding is sent to doctors on Earth as you go. It takes 20 minutes to reach them.'],
-  ]
+// One question at a time before the camera starts.
+export function IntakePage({
+  question,
+  options,
+  index,
+  total,
+  answers,
+  onAnswer,
+}: {
+  question: string
+  options: { label: string; stop?: boolean }[]
+  index: number
+  total: number
+  answers: { question: string; answer: string }[]
+  onAnswer: (option: { label: string; stop?: boolean }) => void
+}) {
   return (
-    <div className="absolute inset-0 flex flex-col justify-center bg-black/80 px-14">
-      <div className="max-w-[640px]">
-        <div className="text-[64px] leading-none font-bold tracking-[0.02em] uppercase">Flight Surgeon</div>
-        <div className="mt-5 text-2xl leading-snug">An AI coach that watches your hands and catches mistakes as they happen.</div>
-        <ol className="mt-10 space-y-5">
-          {lines.map(([k, v], i) => (
-            <li key={k} className="flex gap-5 text-xl">
-              <span className="label w-28 shrink-0 pt-1 text-muted-foreground">
-                {i + 1} · {k}
-              </span>
-              <span>{v}</span>
-            </li>
-          ))}
-        </ol>
-        <BigButton onClick={onBegin} className="mt-12 px-12 text-2xl">
-          Begin
-        </BigButton>
+    <div className="absolute inset-0 flex flex-col justify-center bg-black px-16">
+      <div className="max-w-[860px]">
+        <div className="label text-muted-foreground">
+          Intake · {index + 1} of {total}
+        </div>
+        <div className="mt-3 h-1 w-full max-w-[420px] overflow-hidden rounded-full bg-border">
+          <div className="h-full bg-foreground transition-[width] duration-500 ease-(--ease-out-strong)" style={{ width: `${(index / total) * 100}%` }} />
+        </div>
+        <div key={question} className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+          <div className="mt-8 text-[48px] leading-tight font-bold">{question}</div>
+          <div className="mt-8 flex flex-wrap gap-4">
+            {options.map(o => (
+              <BigButton key={o.label} onClick={() => onAnswer(o)} className="text-lg tracking-[0.06em]">
+                {o.label}
+              </BigButton>
+            ))}
+          </div>
+        </div>
+        {answers.length > 0 && (
+          <ol className="mt-12 space-y-2 text-lg text-muted-foreground">
+            {answers.map(a => (
+              <li key={a.question} className="flex gap-3">
+                <CheckCircle size={20} className="mt-1 text-pass" /> {a.question} <span className="text-foreground">{a.answer}</span>
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
     </div>
   )
