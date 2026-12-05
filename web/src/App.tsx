@@ -18,7 +18,6 @@ import {
 } from '@/components/Panels'
 import { useCamera } from '@/hooks/useCamera'
 import { getHealth, getProtocol, postAsk, postCheck, setMars } from '@/lib/api'
-import { EARTH_ONE_WAY_MIN } from '@/lib/earth'
 import { onSpeakingChange, speak, stopSpeech, unlockSpeech } from '@/lib/speech'
 import { findBlobs, sampleVideo, snapToBlob } from '@/lib/track'
 import type { FeedItem, Health, Phase, Protocol, RunCheck, Spot, Tone, Verdict } from '@/types'
@@ -243,7 +242,7 @@ export default function App() {
       state: localRow,
       detail: localRow === 'ok' ? `Ready · ${health?.local_model}` : localRow === 'checking' ? 'Loading…' : 'Not running',
     },
-    { icon: CONNECT_ICONS.earth, label: 'Earth link', state: 'ok' as CheckState, detail: `Connected · ${EARTH_ONE_WAY_MIN} min each way` },
+    { icon: CONNECT_ICONS.earth, label: 'Earth link', state: 'ok' as CheckState, detail: 'Connected' },
   ]
   const settled = shownRows >= rows.length && rows.every(r => r.state !== 'checking')
   const aiReady = cloudRow === 'ok' || localRow === 'ok'
