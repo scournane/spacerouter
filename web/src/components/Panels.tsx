@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
+import type { VoiceMode } from '@/lib/dictation'
 import {
   AlertTriangle,
   ArrowLeft,
+  Headphones01,
+  Plus,
   Camera01,
   CheckCircle,
   CheckVerified01,
@@ -332,8 +335,12 @@ export function StepCard({
   children,
   right = 'right-6',
   badge,
+  voice = 'off',
+  onToggleVoice,
 }: {
   badge?: string
+  voice?: VoiceMode
+  onToggleVoice?: () => void
   steps: Step[]
   index: number
   note?: string
@@ -366,6 +373,22 @@ export function StepCard({
             <AlertTriangle size={14} /> {badge}
           </li>
         )}
+        {onToggleVoice && (
+          <li className={cn(!badge && 'ml-auto')}>
+            <button
+              type="button"
+              onClick={onToggleVoice}
+              disabled={voice === 'starting'}
+              aria-pressed={voice !== 'off'}
+              className={cn(
+                'flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-colors',
+                voice !== 'off' ? 'border-foreground bg-foreground text-background' : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground',
+              )}
+            >
+              <Headphones01 size={14} /> Hands-free {voice !== 'off' ? 'on' : 'off'}
+            </button>
+          </li>
+        )}
       </ol>
       <div className="mt-4 flex flex-wrap items-end justify-end gap-x-6 gap-y-4">
         <div className="min-w-[min(100%,340px)] flex-[1_1_340px]">
@@ -377,6 +400,15 @@ export function StepCard({
               {note}
             </div>
           )}
+          <div className="mt-3 text-base text-muted-foreground" aria-live="polite">
+            {voice === 'hearing'
+              ? 'Hearing you…'
+              : voice === 'transcribing'
+                ? 'Writing it down…'
+                : voice !== 'off'
+                  ? 'Listening. Say “check” when you’re ready, or “repeat”.'
+                  : 'Press Space to check. Turn on hands-free to say “check” instead.'}
+          </div>
         </div>
         <button
           type="button"
@@ -460,12 +492,14 @@ export function Handoff({
   checks,
   appliedAt,
   timerLabel,
+  onNew,
 }: {
   summary: string
   uplinks: FeedItem[]
   checks: RunCheck[]
   appliedAt: number | null
   timerLabel: string
+  onNew?: () => void
 }) {
   const now = Date.now()
   return (
@@ -477,6 +511,11 @@ export function Handoff({
         </div>
         <div className="mt-3 text-xl">{summary}</div>
         {appliedAt !== null && <TourniquetClock since={appliedAt} label={timerLabel} className="mt-4" />}
+        {onNew && (
+          <BigButton variant="primary" onClick={onNew} className="mt-6 px-8 text-lg">
+            <Plus size={22} /> Treat another injury
+          </BigButton>
+        )}
 
         <div className="label mt-8 text-muted-foreground">Sent to Earth</div>
         <ol className="mt-3 ml-2.5 border-l border-border">

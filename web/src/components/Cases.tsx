@@ -67,11 +67,9 @@ export function CaseList({
         <button
           type="button"
           onClick={onNew}
-          aria-label="New injury"
-          title="New injury"
-          className="flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-[scale,background-color,color] duration-150 ease-(--ease-out-strong) hover:bg-accent hover:text-foreground active:scale-[0.92]"
+          className="flex h-9 items-center gap-1.5 rounded-full border border-border px-3 text-sm font-medium text-muted-foreground transition-[scale,background-color,color] duration-150 ease-(--ease-out-strong) hover:bg-accent hover:text-foreground active:scale-[0.96]"
         >
-          <Plus size={18} />
+          <Plus size={16} /> New injury
         </button>
       </div>
       <ul className="flex-1 space-y-1 overflow-y-auto px-2 pb-3">

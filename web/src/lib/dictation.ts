@@ -88,6 +88,7 @@ export async function startRecording(): Promise<Recording> {
 // whenever busy() says so: while the coach is speaking or an answer is on its way.
 
 export type VoiceState = 'listening' | 'hearing' | 'transcribing'
+export type VoiceMode = 'off' | 'starting' | VoiceState
 
 const RATE = 16_000
 const FRAME = 1024 // 64 ms at 16 kHz
