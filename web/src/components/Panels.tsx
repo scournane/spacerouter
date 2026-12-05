@@ -76,7 +76,7 @@ export function TopBar({
       <button type="button" onClick={onToggleMars} title="Mars mode (M)">
         <Tag className={cn(local ? 'border-fix text-fix' : 'text-muted-foreground')}>
           {local ? <CpuChip01 size={16} /> : <Signal01 size={16} />}
-          {local ? 'Mars mode · on-device AI' : 'Cloud AI'}
+          {local ? 'Mars mode' : 'Cloud AI'}
         </Tag>
       </button>
       <button type="button" onClick={onReset} className="label flex items-center gap-2 text-muted-foreground hover:text-foreground">
@@ -101,13 +101,11 @@ function StatusIcon({ state }: { state: CheckState }) {
 // The page before the camera: what this is, and a vertical timeline of systems coming up.
 export function StartPage({
   rows,
-  shown,
   status,
   ready,
   onStart,
 }: {
   rows: CheckRowData[]
-  shown: number
   status: string | null
   ready: boolean
   onStart: () => void
@@ -131,8 +129,8 @@ export function StartPage({
           {status ?? 'Systems check'}
         </div>
         <ol className="relative mt-6 ml-3 border-l border-border">
-          {rows.slice(0, shown).map(r => (
-            <li key={r.label} className="animate-in fade-in slide-in-from-left-2 relative pb-7 pl-9 duration-500">
+          {rows.map(r => (
+            <li key={r.label} className="relative pb-7 pl-9">
               <span className="absolute -left-[12px] top-0.5 bg-black">
                 <StatusIcon state={r.state} />
               </span>

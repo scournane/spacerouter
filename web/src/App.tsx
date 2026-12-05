@@ -36,7 +36,6 @@ export default function App() {
   const [intakeIndex, setIntakeIndex] = useState(0)
   const [answers, setAnswers] = useState<{ question: string; answer: string }[]>([])
   const [online, setOnline] = useState(() => navigator.onLine)
-  const [shownRows, setShownRows] = useState(0)
   const [connectStartedAt, setConnectStartedAt] = useState(() => Date.now())
   const [, setTick] = useState(0)
 
@@ -70,13 +69,10 @@ export default function App() {
     }
   }, [])
 
-  // Systems check: reveal one row at a time so the screen reads as checks running in order.
+  // Systems check: re-render once a second so slow checks can time out.
   useEffect(() => {
     if (phase !== 'start') return
-    const timer = setInterval(() => {
-      setShownRows(n => Math.min(5, n + 1))
-      setTick(t => t + 1)
-    }, 700)
+    const timer = setInterval(() => setTick(t => t + 1), 1000)
     return () => clearInterval(timer)
   }, [phase])
 
@@ -142,8 +138,7 @@ export default function App() {
     },
     { icon: CONNECT_ICONS.earth, label: 'Earth link', state: 'ok' as CheckState, detail: `Connected · ${EARTH_ONE_WAY_MIN} min each way` },
   ]
-  const allShown = shownRows >= rows.length
-  const settled = allShown && rows.every(r => r.state !== 'checking')
+  const settled = rows.every(r => r.state !== 'checking')
   const aiReady = cloudRow === 'ok' || localRow === 'ok'
   const connectVerdict = !settled ? null : cloudRow === 'ok' ? 'Online' : localRow === 'ok' ? 'Mars mode' : 'No AI reachable'
   const startReady = settled && aiReady && cameraRow === 'ok'
@@ -266,7 +261,6 @@ export default function App() {
     setPhase('start')
     setIntakeIndex(0)
     setAnswers([])
-    setShownRows(0)
     setConnectStartedAt(Date.now())
     setIndex(0)
     setBusy(false)
@@ -339,7 +333,7 @@ export default function App() {
           )}
 
           {phase === 'start' && (
-            <StartPage rows={rows} shown={shownRows} status={connectVerdict} ready={startReady} onStart={onStart} />
+            <StartPage rows={rows} status={connectVerdict} ready={startReady} onStart={onStart} />
           )}
         </main>
 
